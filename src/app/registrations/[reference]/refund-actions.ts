@@ -1,0 +1,49 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { Prisma } from "@/generated/prisma/client";
+import { z } from "zod";
+import { prisma, withDatabaseContext, withRlsTransaction } from "@/lib/prisma";
+import { consumeRateLimit } from "@/lib/rate-limit";
+
+const requestSchema = z.object({ reference: z.string().min(12).max(80), reason: z.string().trim().min(10).max(1000) });
+
+// The high-entropy registration reference is the participant's bearer credential.
+export async function requestRefund(formData: FormData) {
+  const parsed = requestSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { ok: false, message: "Explain the refund reason in 10 to 1,000 characters." };
+  const { reference, reason } = parsed.data;
+  return withDatabaseContext({ registrationReference: reference }, async () => {
+  try {
+    const outcome = await withRlsTransaction(async tx => {
+    if (!await consumeRateLimit(tx, `refund-request:${reference}`, 3, 3600)) return "rate_limited" as const;
+    const registration = await tx.registration.findUnique({
+      where: { reference },
+      include: { payments: { where: { status: "APPROVED" }, orderBy: { submittedAt: "desc" }, take: 1 } },
+    });
+    if (!registration || registration.status !== "APPROVED" || registration.payments.length === 0) return "ineligible" as const;
+    const existing = await tx.refund.findFirst({ where: { registrationId: registration.id, status: { in: ["PENDING", "APPROVED"] } }, select: { id: true } });
+    if (existing) return "duplicate" as const;
+    const refund = await tx.refund.create({ data: {
+      organizationId: registration.organizationId,
+      registrationId: registration.id,
+      paymentId: registration.payments[0].id,
+      amount: registration.expectedAmount,
+      reason,
+      activeKey: `${registration.id}:active`,
+    } });
+    await tx.refundHistory.create({ data: { refundId: refund.id, toStatus: "PENDING", note: "Participant submitted a refund request." } });
+    await tx.auditLog.create({ data: { organizationId: registration.organizationId, action: "REFUND_REQUESTED", targetType: "Refund", targetId: refund.id } });
+    return "ok" as const;
+  });
+    if (outcome === "ok") revalidatePath(`/registrations/${reference}`);
+    if (outcome === "rate_limited") return { ok: false, message: "Too many refund requests. Try again later." };
+    if (outcome === "ineligible") return { ok: false, message: "This registration is not eligible for a refund request." };
+    if (outcome === "duplicate") return { ok: false, message: "A refund request is already open for this registration." };
+    return { ok: true, message: "Your request has been sent to the organizer." };
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return { ok: false, message: "A refund request is already open for this registration." };
+    throw error;
+  }
+  });
+}

@@ -1,0 +1,12 @@
+node_modules/
+.next/
+out/
+build/
+dist/
+.env
+.env.*
+!.env.example
+src/generated/prisma/
+coverage/
+.local-data/
+*.log

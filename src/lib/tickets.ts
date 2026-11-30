@@ -1,0 +1,42 @@
+import "server-only";
+import { randomBytes } from "node:crypto";
+import { prisma, withDatabaseContext } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
+import { createTicketToken, ticketTokenDigest, verifyTicketToken } from "@/lib/ticket-crypto";
+export { createTicketToken, ticketTokenDigest, verifyTicketToken } from "@/lib/ticket-crypto";
+
+type Tx = Prisma.TransactionClient;
+
+export async function issueTicket(tx: Tx, input: {
+  organizationId: string;
+  eventId: string;
+  registrationId: string;
+  participantId: string;
+  ticketCategoryId: string;
+}) {
+  const code = `TK-${randomBytes(9).toString("hex").toUpperCase()}`;
+  const digest = ticketTokenDigest(createTicketToken(code));
+  const ticket = await tx.ticket.create({
+    data: { ...input, ticketCode: code, qrTokenDigest: digest },
+  });
+  await tx.ticketStatusHistory.create({
+    data: { ticketId: ticket.id, toStatus: "ISSUED", reason: "Registration approved" },
+  });
+  return ticket;
+}
+
+export async function getTicketForToken(token: string) {
+  const separator = token.lastIndexOf(".");
+  if (separator <= 0) return null;
+  const code = token.slice(0, separator);
+  if (!verifyTicketToken(token, code)) return null;
+  return withDatabaseContext({ ticketCode: code }, () => prisma.ticket.findFirst({
+    where: { ticketCode: code, qrTokenDigest: ticketTokenDigest(token) },
+    include: {
+      organization: { select: { name: true, logoKey: true } },
+      event: { select: { name: true, startsAt: true, location: true } },
+      participant: { select: { fullName: true } },
+      ticketCategory: { select: { name: true } },
+    },
+  }));
+}

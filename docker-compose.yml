@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tiket
+      POSTGRES_PASSWORD: tiket-local-only
+      POSTGRES_DB: tiket
+    ports:
+      - "5433:5432"
+    volumes:
+      - tiket-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tiket -d tiket"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+volumes:
+  tiket-postgres:
