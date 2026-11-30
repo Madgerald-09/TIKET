@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { getCurrentSession } from "@/lib/authorization";
-import { withRlsTransaction } from "@/lib/prisma";
+import { withDatabaseContext, withRlsTransaction } from "@/lib/prisma";
 
 const organizationApplication = z.object({
   name: z.string().trim().min(3).max(120),
@@ -26,7 +26,9 @@ export async function submitOrganizationApplication(formData: FormData) {
   const baseSlug = slugify(input.name);
   if (!baseSlug) return { ok: false as const, message: "Choose a valid organization name." };
 
-  const created = await withRlsTransaction(async tx => {
+  // The signup session was just authenticated above. Carry its actor ID into the
+  // RLS transaction explicitly instead of resolving the request session again.
+  const created = await withDatabaseContext({ actorId: session.user.id }, () => withRlsTransaction(async tx => {
     let slug = baseSlug;
     for (let suffix = 2; await tx.organization.findUnique({ where: { slug }, select: { id: true } }); suffix++) {
       slug = `${baseSlug}-${suffix}`;
@@ -56,7 +58,7 @@ export async function submitOrganizationApplication(formData: FormData) {
       },
     });
     return organization;
-  });
+  }));
 
   return { ok: true as const, organization: created };
 }
