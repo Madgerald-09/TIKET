@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { getCurrentSession } from "@/lib/authorization";
-import { withDatabaseContext, withRlsTransaction } from "@/lib/prisma";
+import { withExplicitRlsTransaction } from "@/lib/prisma";
 
 const organizationApplication = z.object({
   name: z.string().trim().min(3).max(120),
@@ -26,9 +26,13 @@ export async function submitOrganizationApplication(formData: FormData) {
   const baseSlug = slugify(input.name);
   if (!baseSlug) return { ok: false as const, message: "Choose a valid organization name." };
 
-  // The signup session was just authenticated above. Carry its actor ID into the
-  // RLS transaction explicitly instead of resolving the request session again.
-  const created = await withDatabaseContext({ actorId: session.user.id }, () => withRlsTransaction(async tx => {
+  const actorId = session.user.id;
+  if (!actorId) return { ok: false as const, message: "Your account session is incomplete. Sign in again and retry." };
+
+  try {
+  // Signup must never rely on a second session lookup. The transaction verifies
+  // that PostgreSQL accepted the exact authenticated actor before it writes.
+  const created = await withExplicitRlsTransaction({ actorId }, async tx => {
     let slug = baseSlug;
     for (let suffix = 2; await tx.organization.findUnique({ where: { slug }, select: { id: true } }); suffix++) {
       slug = `${baseSlug}-${suffix}`;
@@ -58,7 +62,11 @@ export async function submitOrganizationApplication(formData: FormData) {
       },
     });
     return organization;
-  }));
+  });
 
   return { ok: true as const, organization: created };
+  } catch (error) {
+    console.error("Organization application submission failed", error);
+    return { ok: false as const, message: "We could not submit your organization. Please try again in a moment." };
+  }
 }

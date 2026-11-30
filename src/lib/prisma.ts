@@ -87,11 +87,33 @@ export async function withRlsTransaction<T>(
   options?: { maxWait?: number; timeout?: number; isolationLevel?: Prisma.TransactionIsolationLevel },
 ): Promise<T> {
   const context = await resolveContext();
+  return runRlsTransaction(context, callback, options);
+}
+
+/** Run a transaction with an explicit, signed RLS identity. */
+export async function withExplicitRlsTransaction<T>(
+  context: RlsContext,
+  callback: (tx: Prisma.TransactionClient) => Promise<T>,
+  options?: { maxWait?: number; timeout?: number; isolationLevel?: Prisma.TransactionIsolationLevel },
+): Promise<T> {
+  return runRlsTransaction(context, callback, options, true);
+}
+
+async function runRlsTransaction<T>(
+  context: RlsContext,
+  callback: (tx: Prisma.TransactionClient) => Promise<T>,
+  options?: { maxWait?: number; timeout?: number; isolationLevel?: Prisma.TransactionIsolationLevel },
+  verifyActor = false,
+): Promise<T> {
   const { payload, signature } = signContext(context);
   const base = globalForPrisma.prismaBase ?? createBasePrisma();
   globalForPrisma.prismaBase = base;
   return base.$transaction(async tx => {
     await tx.$executeRaw`SELECT set_config('tiket.context', ${payload}, true), set_config('tiket.context_sig', ${signature}, true)`;
+    if (verifyActor && context.actorId) {
+      const rows = await tx.$queryRaw<Array<{ actorId: string | null }>>`SELECT tiket_security.actor_id() AS "actorId"`;
+      if (rows[0]?.actorId !== context.actorId) throw new Error("The database rejected the signed account context.");
+    }
     return callback(tx);
   }, { maxWait: 10_000, timeout: 15_000, ...options });
 }
