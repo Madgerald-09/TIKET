@@ -7,6 +7,7 @@ END $$;
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public;
 CREATE SCHEMA IF NOT EXISTS tiket_security;
+GRANT USAGE, CREATE ON SCHEMA tiket_security TO tiket_rls_owner;
 REVOKE ALL ON SCHEMA tiket_security FROM PUBLIC;
 CREATE TABLE tiket_security.rls_secret (
   id integer PRIMARY KEY CHECK (id = 1),

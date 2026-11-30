@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
+    "prebuild": "PRISMA_GENERATE_ONLY=1 prisma generate",
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint .",
