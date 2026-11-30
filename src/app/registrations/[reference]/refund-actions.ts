@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
-import { prisma, withDatabaseContext, withRlsTransaction } from "@/lib/prisma";
+import { withDatabaseContext, withRlsTransaction } from "@/lib/prisma";
 import { consumeRateLimit } from "@/lib/rate-limit";
 
 const requestSchema = z.object({ reference: z.string().min(12).max(80), reason: z.string().trim().min(10).max(1000) });

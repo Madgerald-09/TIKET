@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { getCurrentSession } from "@/lib/authorization";
-import { prisma, withRlsTransaction } from "@/lib/prisma";
+import { withRlsTransaction } from "@/lib/prisma";
 
 const organizationApplication = z.object({
   name: z.string().trim().min(3).max(120),

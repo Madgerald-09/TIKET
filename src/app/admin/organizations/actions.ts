@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireSystemAdministrator } from "@/lib/authorization";
-import { prisma, withRlsTransaction } from "@/lib/prisma";
+import { withRlsTransaction } from "@/lib/prisma";
 
 const reviewInput = z.object({
   organizationId: z.cuid(),

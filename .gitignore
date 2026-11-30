@@ -10,3 +10,5 @@ src/generated/prisma/
 coverage/
 .local-data/
 *.log
+.vercel
+.env*

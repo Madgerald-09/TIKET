@@ -5,14 +5,17 @@ import test, { before, after } from "node:test";
 
 const appUrl = process.env.RLS_TEST_DATABASE_URL;
 const adminUrl = process.env.RLS_TEST_ADMIN_DATABASE_URL;
-const secret = process.env.TIKET_RLS_SECRET;
-if (!appUrl || !adminUrl || !secret || secret.length < 32) {
+const secretValue = process.env.TIKET_RLS_SECRET;
+if (!appUrl || !adminUrl || !secretValue || secretValue.length < 32) {
   throw new Error("Set RLS_TEST_DATABASE_URL, RLS_TEST_ADMIN_DATABASE_URL and TIKET_RLS_SECRET for adversarial RLS integration tests.");
 }
+const secret = secretValue;
 
 const app = new Pool({ connectionString: appUrl, max: 4 });
 const admin = new Pool({ connectionString: adminUrl, max: 1 });
-const auth = new Pool({ connectionString: process.env.AUTH_DATABASE_URL, max: 1 });
+const authUrl = process.env.RLS_TEST_AUTH_DATABASE_URL;
+if (!authUrl) throw new Error("Set RLS_TEST_AUTH_DATABASE_URL for adversarial RLS integration tests.");
+const auth = new Pool({ connectionString: authUrl, max: 1 });
 const suffix = randomUUID().replaceAll("-", "");
 const ids = {
   userA: `rls_a_${suffix}`, userB: `rls_b_${suffix}`, entrance: `rls_gate_${suffix}`, superAdmin: `rls_root_${suffix}`,
@@ -58,9 +61,16 @@ async function inAppContext<T>(context: Record<string, string>, callback: (clien
   }
 }
 
-async function rows(client: PoolClient, table: string, filter = "") {
-  const result = await client.query(`SELECT id FROM public."${table}" ${filter}`);
+async function rows(client: PoolClient, table: string, filter = "", values: unknown[] = []) {
+  const result = await client.query(`SELECT id FROM public."${table}" ${filter}`, values);
   return result.rows.map(row => row.id as string);
+}
+
+async function deniedInTransaction(client: PoolClient, statement: string, values: unknown[], code: string) {
+  await client.query("SAVEPOINT expected_denial");
+  await assert.rejects(client.query(statement, values), { code });
+  await client.query("ROLLBACK TO SAVEPOINT expected_denial");
+  await client.query("RELEASE SAVEPOINT expected_denial");
 }
 
 before(async () => {
@@ -68,28 +78,28 @@ before(async () => {
   try {
     await adminClient.query("BEGIN");
     for (const [id, role] of [[ids.userA, "USER"], [ids.userB, "USER"], [ids.entrance, "USER"], [ids.superAdmin, "SUPER_ADMIN"]]) {
-      await adminClient.query('INSERT INTO public."User" (id, name, email, "systemRole") VALUES ($1,$2,$3,$4)', [id, id, `${id}@test.invalid`, role]);
+      await adminClient.query('INSERT INTO public."User" (id, name, email, "systemRole","updatedAt") VALUES ($1,$2,$3,$4,now())', [id, id, `${id}@test.invalid`, role]);
     }
     for (const [id, name, slug, status] of [[ids.orgA, "Tenant A", `org-a-${suffix}`, "VERIFIED"], [ids.orgB, "Tenant B", `org-b-${suffix}`, "PENDING_VERIFICATION"]]) {
-      await adminClient.query('INSERT INTO public."Organization" (id,name,slug,status,"verifiedAt") VALUES ($1,$2,$3,$4,$5)', [id, name, slug, status, status === "VERIFIED" ? new Date() : null]);
+      await adminClient.query('INSERT INTO public."Organization" (id,name,slug,status,"verifiedAt","updatedAt") VALUES ($1,$2,$3,$4,$5,now())', [id, name, slug, status, status === "VERIFIED" ? new Date() : null]);
     }
-    await adminClient.query('INSERT INTO public."OrganizationMember" (id,"organizationId","userId",role,status) VALUES ($1,$2,$3,$4,$5),($6,$7,$8,$9,$10),($11,$12,$13,$14,$15)', [
+    await adminClient.query('INSERT INTO public."OrganizationMember" (id,"organizationId","userId",role,status,"updatedAt") VALUES ($1,$2,$3,$4,$5,now()),($6,$7,$8,$9,$10,now()),($11,$12,$13,$14,$15,now())', [
       `mem_a_${suffix}`, ids.orgA, ids.userA, "CHURCH_ADMIN", "ACTIVE",
       `mem_b_${suffix}`, ids.orgB, ids.userB, "CHURCH_ADMIN", "ACTIVE",
       `mem_gate_${suffix}`, ids.orgA, ids.entrance, "ENTRANCE_STAFF", "ACTIVE",
     ]);
     await adminClient.query('INSERT INTO public."EventCategory" (id,name,slug,"isSystem") VALUES ($1,$2,$3,true)', [ids.category, "RLS Test", `rls-test-${suffix}`]);
-    await adminClient.query('INSERT INTO public."Event" (id,"organizationId","categoryId",name,slug,description,"startsAt",location,"registrationDeadline",capacity,status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,100,$10),($11,$12,$13,$14,$15,$16,$17,$18,$19,100,$20)', [
+    await adminClient.query('INSERT INTO public."Event" (id,"organizationId","categoryId",name,slug,description,"startsAt",location,"registrationDeadline",capacity,status,"updatedAt") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,100,$10,now()),($11,$12,$13,$14,$15,$16,$17,$18,$19,100,$20,now())', [
       ids.eventA, ids.orgA, ids.category, "Public A", `public-a-${suffix}`, "Public test event for tenant A.", new Date(Date.now()+86400000), "Addis Ababa", new Date(Date.now()+43200000), "PUBLISHED",
       ids.eventB, ids.orgB, ids.category, "Private B", `private-b-${suffix}`, "Draft test event for tenant B.", new Date(Date.now()+86400000), "Bahir Dar", new Date(Date.now()+43200000), "DRAFT",
     ]);
-    await adminClient.query('INSERT INTO public."TicketCategory" (id,"eventId",name,price,capacity) VALUES ($1,$2,$3,10,100),($4,$5,$6,10,100)', [ids.ticketCategoryA, ids.eventA, "Regular A", ids.ticketCategoryB, ids.eventB, "Regular B"]);
-    await adminClient.query('INSERT INTO public."Registration" (id,"organizationId","eventId",reference,"contactName","contactPhone",status,"expectedAmount") VALUES ($1,$2,$3,$4,$5,$6,\'APPROVED\',10),($7,$8,$9,$10,$11,$12,\'APPROVED\',10)', [
+    await adminClient.query('INSERT INTO public."TicketCategory" (id,"eventId",name,price,capacity,"updatedAt") VALUES ($1,$2,$3,10,100,now()),($4,$5,$6,10,100,now())', [ids.ticketCategoryA, ids.eventA, "Regular A", ids.ticketCategoryB, ids.eventB, "Regular B"]);
+    await adminClient.query('INSERT INTO public."Registration" (id,"organizationId","eventId",reference,"contactName","contactPhone",status,"expectedAmount","updatedAt") VALUES ($1,$2,$3,$4,$5,$6,\'APPROVED\',10,now()),($7,$8,$9,$10,$11,$12,\'APPROVED\',10,now())', [
       ids.registrationA, ids.orgA, ids.eventA, referenceA, "Attendee A", "+251900000001",
       ids.registrationB, ids.orgB, ids.eventB, referenceB, "Attendee B", "+251900000002",
     ]);
     await adminClient.query('INSERT INTO public."RegistrationParticipant" (id,"registrationId","ticketCategoryId","fullName") VALUES ($1,$2,$3,$4),($5,$6,$7,$8)', [ids.participantA, ids.registrationA, ids.ticketCategoryA, "Person A", ids.participantB, ids.registrationB, ids.ticketCategoryB, "Person B"]);
-    await adminClient.query('INSERT INTO public."PaymentMethod" (id,"organizationId",name,instructions) VALUES ($1,$2,$3,$4),($5,$6,$7,$8)', [ids.methodA, ids.orgA, "Bank A", "Instructions A", ids.methodB, ids.orgB, "Bank B", "Instructions B"]);
+    await adminClient.query('INSERT INTO public."PaymentMethod" (id,"organizationId",name,instructions,"updatedAt") VALUES ($1,$2,$3,$4,now()),($5,$6,$7,$8,now())', [ids.methodA, ids.orgA, "Bank A", "Instructions A", ids.methodB, ids.orgB, "Bank B", "Instructions B"]);
     await adminClient.query('INSERT INTO public."Payment" (id,"organizationId","registrationId","paymentMethodId","participantName","payerName",phone,amount,status) VALUES ($1,$2,$3,$4,$5,$6,$7,10,\'APPROVED\'),($8,$9,$10,$11,$12,$13,$14,10,\'APPROVED\')', [
       ids.paymentA, ids.orgA, ids.registrationA, ids.methodA, "Attendee A", "Payer A", "+251900000001",
       ids.paymentB, ids.orgB, ids.registrationB, ids.methodB, "Attendee B", "Payer B", "+251900000002",
@@ -99,7 +109,7 @@ before(async () => {
       ids.ticketA, ids.orgA, ids.eventA, ids.registrationA, ids.participantA, ids.ticketCategoryA, ticketCodeA, `digest-a-${suffix}`,
       ids.ticketB, ids.orgB, ids.eventB, ids.registrationB, ids.participantB, ids.ticketCategoryB, ticketCodeB, `digest-b-${suffix}`,
     ]);
-    await adminClient.query('INSERT INTO public."Refund" (id,"organizationId","registrationId",amount,reason) VALUES ($1,$2,$3,10,$4),($5,$6,$7,10,$8)', [ids.refundA, ids.orgA, ids.registrationA, "Reason A", ids.refundB, ids.orgB, ids.registrationB, "Reason B"]);
+    await adminClient.query('INSERT INTO public."Refund" (id,"organizationId","registrationId",amount,reason,"updatedAt") VALUES ($1,$2,$3,10,$4,now()),($5,$6,$7,10,$8,now())', [ids.refundA, ids.orgA, ids.registrationA, "Reason A", ids.refundB, ids.orgB, ids.registrationB, "Reason B"]);
     await adminClient.query('INSERT INTO public."QRCheckIn" (id,"organizationId","eventId","ticketId","staffUserId") VALUES ($1,$2,$3,$4,$5),($6,$7,$8,$9,$10)', [ids.checkinA, ids.orgA, ids.eventA, ids.ticketA, ids.entrance, ids.checkinB, ids.orgB, ids.eventB, ids.ticketB, ids.userB]);
     await adminClient.query('INSERT INTO public."OrganizationVerification" (id,"organizationId","submittedData","documentKeys") VALUES ($1,$2,$3,ARRAY[]::text[]),($4,$5,$6,ARRAY[]::text[])', [ids.verificationA, ids.orgA, JSON.stringify({ submitted: "A" }), ids.verificationB, ids.orgB, JSON.stringify({ submitted: "B" })]);
     await adminClient.query('INSERT INTO public."EventApproval" (id,"eventId",status,snapshot) VALUES ($1,$2,\'PENDING\',$3),($4,$5,\'PENDING\',$6)', [ids.approvalA, ids.eventA, JSON.stringify({ tenant: "A" }), ids.approvalB, ids.eventB, JSON.stringify({ tenant: "B" })]);
@@ -121,14 +131,14 @@ after(async () => {
 test("anonymous and forged database context cannot read private tenant rows", async () => {
   const client = await app.connect();
   try {
-    const publicEvents = await rows(client, "Event");
+    const publicEvents = await rows(client, "Event", "WHERE id IN ($1,$2)", [ids.eventA, ids.eventB]);
     assert.deepEqual(publicEvents, [ids.eventA]);
     const forged = JSON.stringify({ actorId: ids.superAdmin });
     await client.query("BEGIN");
     await client.query("SELECT set_config('tiket.context', $1, true), set_config('tiket.context_sig', $2, true)", [forged, "0".repeat(64)]);
     assert.deepEqual(await rows(client, "OrganizationMember"), []);
-    assert.deepEqual(await rows(client, "EventApproval"), []);
-    assert.deepEqual(await rows(client, "Registration"), []);
+    assert.deepEqual(await rows(client, "EventApproval", "WHERE id IN ($1,$2)", [ids.approvalA, ids.approvalB]), []);
+    assert.deepEqual(await rows(client, "Registration", "WHERE id IN ($1,$2)", [ids.registrationA, ids.registrationB]), []);
     await client.query("ROLLBACK");
     assert.deepEqual(await rows(client, "Refund"), []);
   } finally { client.release(); }
@@ -136,11 +146,11 @@ test("anonymous and forged database context cannot read private tenant rows", as
 
 test("signed organization identity scopes events, members, receipts, refunds, reports and attendance", async () => {
   await inAppContext({ actorId: ids.userA }, async client => {
-    assert.deepEqual(await rows(client, "Event"), [ids.eventA]);
-    assert.deepEqual(await rows(client, "OrganizationMember"), [`mem_a_${suffix}`]);
+    assert.deepEqual(await rows(client, "Event", "WHERE id IN ($1,$2)", [ids.eventA, ids.eventB]), [ids.eventA]);
+    assert.deepEqual((await rows(client, "OrganizationMember")).sort(), [`mem_a_${suffix}`, `mem_gate_${suffix}`].sort());
     assert.deepEqual(await rows(client, "OrganizationVerification"), [ids.verificationA]);
     assert.deepEqual(await rows(client, "EventApproval"), [ids.approvalA]);
-    assert.deepEqual(await rows(client, "Registration"), [ids.registrationA]);
+    assert.deepEqual(await rows(client, "Registration", "WHERE id IN ($1,$2)", [ids.registrationA, ids.registrationB]), [ids.registrationA]);
     assert.deepEqual(await rows(client, "RegistrationParticipant"), [ids.participantA]);
     assert.deepEqual(await rows(client, "Payment"), [ids.paymentA]);
     assert.deepEqual(await rows(client, "PaymentProof"), [ids.proofA]);
@@ -166,12 +176,12 @@ test("participant reference capability can read its own registration and financi
 
 test("entrance staff and Super Administrator scopes are resolved from database roles", async () => {
   await inAppContext({ actorId: ids.entrance }, async client => {
-    assert.deepEqual(await rows(client, "QRCheckIn"), [ids.checkinA]);
-    assert.deepEqual(await rows(client, "Event"), [ids.eventA]);
+    assert.deepEqual(await rows(client, "QRCheckIn", "WHERE id IN ($1,$2)", [ids.checkinA, ids.checkinB]), [ids.checkinA]);
+    assert.deepEqual(await rows(client, "Event", "WHERE id IN ($1,$2)", [ids.eventA, ids.eventB]), [ids.eventA]);
   });
   await inAppContext({ actorId: ids.superAdmin }, async client => {
-    assert.deepEqual((await rows(client, "Registration")).sort(), [ids.registrationA, ids.registrationB].sort());
-    assert.deepEqual((await rows(client, "EventApproval")).sort(), [ids.approvalA, ids.approvalB].sort());
+    assert.deepEqual((await rows(client, "Registration", "WHERE id IN ($1,$2)", [ids.registrationA, ids.registrationB])).sort(), [ids.registrationA, ids.registrationB].sort());
+    assert.deepEqual((await rows(client, "EventApproval", "WHERE id IN ($1,$2)", [ids.approvalA, ids.approvalB])).sort(), [ids.approvalA, ids.approvalB].sort());
   });
 });
 
@@ -179,10 +189,10 @@ test("RLS and database guards block approval escalation and privileged-role acce
   await inAppContext({ actorId: ids.userA }, async client => {
     const approval = await client.query('UPDATE public."EventApproval" SET status = \'APPROVED\' WHERE id = $1', [ids.approvalA]);
     assert.equal(approval.rowCount, 0);
-    await assert.rejects(client.query('UPDATE public."Organization" SET status = \'SUSPENDED\' WHERE id = $1', [ids.orgA]), { code: "42501" });
-    await assert.rejects(client.query('UPDATE public."User" SET "systemRole" = \'SUPER_ADMIN\' WHERE id = $1', [ids.userA]), { code: "42501" });
-    await assert.rejects(client.query("SET ROLE tiket_rls_owner"), { code: "42501" });
-    await assert.rejects(client.query("SELECT secret FROM tiket_security.rls_secret"), { code: "42501" });
+    await deniedInTransaction(client, 'UPDATE public."Organization" SET status = \'SUSPENDED\' WHERE id = $1', [ids.orgA], "42501");
+    await deniedInTransaction(client, 'UPDATE public."User" SET "systemRole" = \'SUPER_ADMIN\' WHERE id = $1', [ids.userA], "42501");
+    await deniedInTransaction(client, "SET ROLE tiket_rls_owner", [], "42501");
+    await deniedInTransaction(client, "SELECT secret FROM tiket_security.rls_secret", [], "42501");
   });
   const authClient = await auth.connect();
   try {

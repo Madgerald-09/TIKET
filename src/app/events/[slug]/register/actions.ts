@@ -2,7 +2,7 @@
 
 import { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
-import { prisma, withDatabaseContext, withRlsTransaction } from "@/lib/prisma";
+import { withDatabaseContext, withRlsTransaction } from "@/lib/prisma";
 import { issueTicket } from "@/lib/tickets";
 import { canReserveCapacity } from "@/lib/capacity";
 import { randomBytes } from "node:crypto";

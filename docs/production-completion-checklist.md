@@ -10,10 +10,10 @@ Status key: **Implemented, not fully verified** means the feature has an applica
 - Core persisted paths found: account signup/sign-in/sign-out; organization submission/review; event submission/review/publish; individual/group registration; external payment proof and manual review; ticket issuance, QR/PDF, and online check-in; refund request/review; selected organization CSV reports.
 - No browser-localStorage state is used by those Next.js workflows. The root `index.html`, `app.js`, and `styles.css` are a retained legacy static UI, excluded from application lint; they are not the production application.
 - The Prisma schema contains tables for waitlists, refunds, notifications/SMS, certificates, and offline sync. Several of those tables do not yet have complete service, UI, job, or test flows.
-- Three ordered migrations are present: initial schema, optional refund-history actor, and unique active-refund key. The development DB has applied migrations; clean-database migration verification and production database verification have not been completed.
-- Existing automated tests are utility-level Node tests only (capacity arithmetic, CSV escaping, QR token signatures). There are no integration tests, browser E2E tests, authorization tests, tenant-boundary tests, or concurrency tests. The latest run passed 7 unit assertions across three test files.
+- Six ordered migrations are present: initial schema, optional refund-history actor, unique active-refund key, waitlist capability reference, signed-context RLS, and RLS-helper schema grants. The chain was applied to a disposable PostgreSQL database. Production and the existing development database have not been migrated by this task.
+- The latest checks passed 3 unit test files, 5 adversarial PostgreSQL RLS integration tests, typecheck, lint, production build, and two HTTP authorization probes. The RLS integration suite is specifically run with `npm run test:integration` against a disposable database.
 - No production deployment target, CI workflow, background job worker, error-monitoring integration, backup automation, or operational runbook is configured.
-- Critical connection finding: the local Compose bootstrap uses `POSTGRES_USER=tiket`, which is PostgreSQL's initial superuser. The current `.env.local` runtime connection therefore bypasses RLS even if policies were merely added. Runtime and migration/auth connections must be separated before RLS can provide enforcement.
+- Critical connection finding: the local Compose bootstrap uses `POSTGRES_USER=tiket`, which is PostgreSQL's initial superuser. A superuser runtime URL bypasses RLS. The application now requires separate `APP_DATABASE_URL` and `AUTH_DATABASE_URL` non-superuser roles; `MIGRATION_DATABASE_URL` is reserved for schema administration. This change has been verified on the disposable test database, not rolled out to production.
 
 ## Database table inventory for RLS
 
@@ -40,6 +40,18 @@ Status key: **Implemented, not fully verified** means the feature has an applica
 | `AuditLog` | Cross-tenant security and decision history | Platform admin or owning org administrators; writes tied to authenticated actor or scoped system operation |
 
 The current schema does not yet model a first-class participant account relationship on `RegistrationParticipant`, and organization verification document upload is not implemented. Capability-based registration access must remain high-entropy and server-validated until those product models exist.
+
+## RLS implementation and verification record
+
+- **Policy coverage:** RLS is enabled and forced for `User` plus all tenant/participant business tables: organizations and memberships, verification, events/approvals/categories, registrations/participants, payment methods/submissions/decisions/proofs, tickets/history, online/offline attendance, waitlists, refunds/history, notifications/SMS, certificates, and audit logs. Auth token tables are isolated by explicit grants to `tiket_auth`; the app role has no access to Session/Account/Verification.
+- **Connection roles:** `tiket_app` and `tiket_auth` are login roles with `NOBYPASSRLS`, do not own application tables, and have no `TRUNCATE`/schema-management rights. `tiket_rls_owner` is a `NOLOGIN BYPASSRLS` helper owner with read-only table grants; it is not granted to application roles. The HMAC signing key is held in a protected schema inaccessible to app/auth connections.
+- **Authorization context:** Prisma does not enforce RLS by itself. `src/lib/prisma.ts` signs the authenticated actor or narrow bearer capability and sets it transaction-locally for each query and explicit business transaction. The database validates the signature before using the context. Participant references, ticket codes, waitlist references, idempotency keys, and proof object keys are capability-scoped; a participant reference alone does not expose payment receipt metadata.
+- **Administrative controls:** Super Administrator is resolved from the signed actor's persisted `User.systemRole`. The normal app/auth roles cannot write that column; a database trigger also blocks unauthorized promotion. Organization verification status and event review transitions are database-guarded. Migrations/admin promotion require the separate privileged connection.
+- **Adversarial SQL suite:** PASS (5/5): anonymous and forged context denied; organization A cannot read organization B's event, participant, payment, proof, refund, attendance, verification, approval, waitlist, or audit rows; participant reference is confined to its own registration/payment/refund/ticket and cannot read proof/check-in; entrance staff sees only authorized org/event attendance; database rejects role escalation, organization status edits, helper-owner role switching, secret reads, and auth-role access to Payment.
+- **HTTP API probes:** PASS: unauthenticated check-in on a public event returns 401; the same request against a private draft/cross-tenant event returns 404 under RLS. These are focused probes, not a full endpoint matrix.
+- **Other checks:** PASS: `npm run typecheck`, `npm run lint` (no warnings), `npm test` (3 files), `npm run test:integration` (5 tests), and `npm run build` (production optimized build). The build needed an unrestricted local subprocess because the sandbox suppressed the TypeScript CLI child process output; it succeeded outside that restriction.
+- **Rollout status:** The migration chain and role provisioning have only been verified against disposable PostgreSQL database `tiket_rls_test2`. No production database credentials or deployment target were available, and the pre-existing development database was not modified. Tenant isolation is tested and the implementation gate passes locally; production rollout remains blocked on applying migrations, provisioning least-privilege roles/secrets, switching runtime URLs, and verifying the deployed database role is not superuser/owner/BYPASSRLS.
+- **Remaining security coverage:** Broader API tests for every route and role, complete payment/refund workflow integration under RLS, concurrency tests, and real production privilege verification remain outstanding. Keep release status **NOT PRODUCTION READY** until deployment checks and the broader gates pass.
 
 ## Checklist
 
@@ -137,17 +149,19 @@ The current schema does not yet model a first-class participant account relation
 - [x] Check-in rejects cancelled/unpublished events and responds with explicit unauthorized/forbidden statuses.
 - [x] Private receipt storage uses file signature checks, private keys, size/type checks, no-store delivery, and short-lived signed access.
 - [x] Secrets are server-side; secure production cookie flags are configured; capacity and check-in use database transactions/unique constraints.
-- [ ] PostgreSQL row-level security is not enabled. Tenant safety currently relies on application query scoping; no database policy defense-in-depth exists.
-- [ ] No systematic audit of every tenant query/action and no cross-tenant adversarial tests.
+- [x] PostgreSQL RLS is enabled and forced across tenant and participant business tables with signed transaction-local actor/capability context and explicit app/auth/migration roles.
+- [x] Adversarial direct-database tests cover cross-tenant events, participants, payment submissions/receipts, refunds, reports/audit, attendance, role escalation, and unauthorized administrative updates.
+- [x] Focused unauthenticated API probes verify public-event check-in is unauthorized and private cross-tenant event lookup is hidden.
+- [ ] Complete API authorization matrix and payment/refund/check-in lifecycle integration tests under RLS.
 - [ ] Full production CSP, explicit API origin policy, structured redacted logging, security monitoring, and abuse tests.
 - [ ] Validate S3 private-bucket policy, IAM least privilege, encryption, backup, and retention in a real deployment.
 - [ ] Review auth reset/account verification and public bearer-reference exposure before pilot.
 
 ### 14. Database, performance, and operations
 
-- [x] PostgreSQL schema has foreign keys, uniqueness constraints, and selected indexes; three migrations are checked in.
-- [x] Existing local development database reports all three checked-in migrations applied and up to date.
-- [ ] Run migration chain against a disposable clean database, validate existing database upgrade, and test rollback/recovery procedure.
+- [x] PostgreSQL schema has foreign keys, uniqueness constraints, selected indexes, and six ordered migrations checked in.
+- [x] Full migration chain applied cleanly to a disposable PostgreSQL database; role provisioning verifies app/auth roles are non-superuser, `NOBYPASSRLS`, non-owner, and least privilege.
+- [ ] Apply migrations and provision roles on the pre-existing development/production databases; validate upgrade and rollback/recovery procedures.
 - [ ] Implement pagination for review queues and histories; current pages use fixed `take` limits or unbounded small-admin queries.
 - [ ] Configure CI, staging/production deployment, TLS/domain, health checks, logs/alerts, backup automation, restore drill, secrets rotation, and connection-pool sizing.
 - [ ] Validate production S3, email and SMS credentials/provider contracts; no provider has been activated or verified.
