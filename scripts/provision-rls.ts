@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { Pool } from "pg";
+import { securePostgresConnectionString } from "../src/lib/postgres-connection.ts";
 
 const connectionString = process.env.MIGRATION_DATABASE_URL || process.env.DATABASE_URL;
 const signingSecret = process.env.TIKET_RLS_SECRET;
@@ -15,7 +16,7 @@ function quoteLiteral(value: string) {
   return `'${value.replaceAll("'", "''")}'`;
 }
 
-const pool = new Pool({ connectionString, max: 1 });
+const pool = new Pool({ connectionString: securePostgresConnectionString(connectionString), max: 1, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 30_000, keepAlive: true });
 try {
   await pool.query(`ALTER ROLE tiket_app LOGIN NOBYPASSRLS PASSWORD ${quoteLiteral(appPassword)}`);
   await pool.query(`ALTER ROLE tiket_auth LOGIN NOBYPASSRLS PASSWORD ${quoteLiteral(authPassword)}`);

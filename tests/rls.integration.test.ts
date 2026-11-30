@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
 import { Pool, type PoolClient } from "pg";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "../src/generated/prisma/client.ts";
 import test, { before, after } from "node:test";
 
 const appUrl = process.env.RLS_TEST_DATABASE_URL;
@@ -199,4 +201,33 @@ test("RLS and database guards block approval escalation and privileged-role acce
     await assert.rejects(authClient.query('SELECT * FROM public."Payment"'), { code: "42501" });
     await assert.rejects(authClient.query('UPDATE public."User" SET "systemRole" = \'SUPER_ADMIN\' WHERE id = $1', [ids.userA]), { code: "42501" });
   } finally { authClient.release(); }
+});
+
+test("Prisma adapter handles concurrent signed-context requests without cross-request context leakage", async () => {
+  const prisma = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: appUrl, max: 4, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 30_000, keepAlive: true }),
+    transactionOptions: { maxWait: 10_000, timeout: 15_000 },
+  });
+  try {
+    const outcomes = await Promise.all(Array.from({ length: 24 }, async (_, index) => {
+      const actorId = index % 2 === 0 ? ids.userA : ids.userB;
+      const context = JSON.stringify({ actorId });
+      const signature = createHmac("sha256", secret).update(context).digest("hex");
+      return prisma.$transaction(async tx => {
+        await tx.$executeRaw`SELECT set_config('tiket.context', ${context}, true), set_config('tiket.context_sig', ${signature}, true)`;
+        const visible = await tx.registration.findMany({
+          where: { id: { in: [ids.registrationA, ids.registrationB] } },
+          include: { event: { select: { name: true } }, participants: { select: { fullName: true } }, payments: { select: { status: true } } },
+          relationLoadStrategy: "join",
+          orderBy: { id: "asc" },
+        });
+        return { actorId, ids: visible.map(row => row.id) };
+      });
+    }));
+    for (const outcome of outcomes) {
+      assert.deepEqual(outcome.ids, [outcome.actorId === ids.userA ? ids.registrationA : ids.registrationB]);
+    }
+  } finally {
+    await prisma.$disconnect();
+  }
 });

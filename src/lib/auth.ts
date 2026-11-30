@@ -2,14 +2,20 @@ import "server-only";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { authPrisma } from "@/lib/auth-prisma";
+import { getAuthTrustedOrigins } from "@/lib/auth-trusted-origins";
 
 if (!process.env.BETTER_AUTH_SECRET || process.env.BETTER_AUTH_SECRET.length < 32) {
   throw new Error("BETTER_AUTH_SECRET must contain at least 32 characters");
 }
 
+const authBaseURL = process.env.BETTER_AUTH_URL || (process.env.NODE_ENV === "production" ? undefined : "http://localhost:3000");
+if (!authBaseURL) throw new Error("BETTER_AUTH_URL is required in production.");
+const trustedOrigins = getAuthTrustedOrigins(authBaseURL, process.env.NODE_ENV === "production");
+
 export const auth = betterAuth({
   appName: "TIKÉT",
-  baseURL: process.env.BETTER_AUTH_URL || "http://localhost:3000",
+  baseURL: authBaseURL,
+  trustedOrigins,
   secret: process.env.BETTER_AUTH_SECRET,
   database: prismaAdapter(authPrisma, { provider: "postgresql" }),
   emailAndPassword: {

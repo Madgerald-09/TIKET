@@ -4,10 +4,15 @@ import { headers } from "next/headers";
 import { cache } from "react";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { securePostgresConnectionString } from "@/lib/postgres-connection";
 import { auth } from "@/lib/auth";
 import { currentRlsContext, runWithRlsContext, type RlsContext } from "@/lib/rls-context";
 
 const globalForPrisma = globalThis as unknown as { prismaBase?: PrismaClient; prismaScoped?: ReturnType<typeof createScopedPrisma> };
+const relationReturningOperations = new Set([
+  "findUnique", "findUniqueOrThrow", "findFirst", "findFirstOrThrow", "findMany",
+  "create", "update", "upsert", "delete",
+]);
 
 const requestActorId = cache(async () => {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -31,7 +36,10 @@ function signContext(context: RlsContext) {
 function createBasePrisma() {
   const connectionString = process.env.APP_DATABASE_URL;
   if (!connectionString) throw new Error("APP_DATABASE_URL is required for the non-privileged RLS-enforced application connection.");
-  return new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  return new PrismaClient({
+    adapter: new PrismaPg({ connectionString: securePostgresConnectionString(connectionString), max: 5, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 30_000, keepAlive: true }),
+    transactionOptions: { maxWait: 10_000, timeout: 15_000 },
+  });
 }
 
 function createScopedPrisma() {
@@ -40,15 +48,26 @@ function createScopedPrisma() {
   return base.$extends({
     name: "signed-postgres-rls-context",
     query: {
-      $allOperations({ args, query }) {
+      $allOperations({ args, model, operation }) {
+        if (!model) {
+          throw new Error("Raw SQL must run through withRlsTransaction so its RLS context is transaction-local.");
+        }
         return (async () => {
           const context = await resolveContext();
           const { payload, signature } = signContext(context);
-          const [, result] = await base.$transaction([
-            base.$executeRaw`SELECT set_config('tiket.context', ${payload}, true), set_config('tiket.context_sig', ${signature}, true)`,
-            query(args),
-          ]);
-          return result;
+          return base.$transaction(async tx => {
+            await tx.$executeRaw`SELECT set_config('tiket.context', ${payload}, true), set_config('tiket.context_sig', ${signature}, true)`;
+            const delegateName = model[0]!.toLowerCase() + model.slice(1);
+            const delegate = (tx as unknown as Record<string, Record<string, unknown>>)[delegateName];
+            const method = delegate?.[operation];
+            if (typeof method !== "function") {
+              throw new Error(`Unsupported Prisma operation for signed RLS context: ${model}.${operation}`);
+            }
+            const scopedArgs = relationReturningOperations.has(operation)
+              ? { ...(args as Record<string, unknown>), relationLoadStrategy: "join" }
+              : args;
+            return (method as (this: unknown, operationArgs: unknown) => Promise<unknown>).call(delegate, scopedArgs);
+          });
         })();
       },
     },
@@ -74,5 +93,5 @@ export async function withRlsTransaction<T>(
   return base.$transaction(async tx => {
     await tx.$executeRaw`SELECT set_config('tiket.context', ${payload}, true), set_config('tiket.context_sig', ${signature}, true)`;
     return callback(tx);
-  }, options);
+  }, { maxWait: 10_000, timeout: 15_000, ...options });
 }
