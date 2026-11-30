@@ -130,6 +130,7 @@ model User {
   ticketChanges TicketStatusHistory[]
   offlineScans OfflineCheckInRecord[]
   certificatesIssued Certificate[] @relation("CertificateIssuer")
+  platformSettingsUpdated PlatformSetting[] @relation("PlatformSettingUpdater")
 }
 
 model Session {
@@ -179,6 +180,14 @@ model RateLimit {
   key         String @unique
   count       Int
   lastRequest BigInt
+}
+
+model PlatformSetting {
+  key         String   @id
+  value       Json
+  updatedAt   DateTime @updatedAt
+  updatedById String?
+  updatedBy   User?    @relation("PlatformSettingUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
 }
 
 model Organization {
