@@ -30,10 +30,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const featuredEvents = events.slice(0, 3);
 
   return <>
-    <header className="sticky top-0 z-20 border-b border-[#edf0eb] bg-white/95 backdrop-blur">
+    <header className="sticky top-0 z-20 border-b border-[#edf0eb] bg-white shadow-[0_1px_14px_rgba(7,61,54,0.06)]">
       <div className="mx-auto flex h-[72px] max-w-7xl items-center gap-8 px-5">
         <Link href="/" className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-[var(--deep)]"><span className="grid size-9 place-items-center rounded-xl bg-[var(--deep)] font-serif text-xl text-[var(--gold)]">T</span>TIKÉT</Link>
-        <nav className="hidden items-center gap-7 text-sm text-[#59645e] sm:flex"><a href="#events">{isAmharic ? "ክስተቶች" : "Discover events"}</a><a href="#about">{isAmharic ? "ስለ እኛ" : "About"}</a><Link href="/contact">{isAmharic ? "አግኙን" : "Contact"}</Link><Link href={`/?lang=${isAmharic ? "en" : "am"}`}>{isAmharic ? "English" : "አማርኛ"}</Link></nav><SiteNav />
+        <nav className="hidden items-center gap-7 text-sm text-[#59645e] sm:flex"><a href="#events">{isAmharic ? "ክስተቶች" : "Discover events"}</a><a href="#about">{isAmharic ? "ስለ እኛ" : "About"}</a><Link href="/contact">{isAmharic ? "አግኙን" : "Contact"}</Link><Link href={`/?lang=${isAmharic ? "en" : "am"}`}>{isAmharic ? "English" : "አማርኛ"}</Link></nav><SiteNav isAmharic={isAmharic} />
       </div>
     </header>
     <main className="mx-auto max-w-7xl px-5">
