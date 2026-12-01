@@ -1,6 +1,8 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getCurrentSession } from "@/lib/authorization";
 import { withExplicitRlsTransaction } from "@/lib/prisma";
@@ -11,6 +13,10 @@ const organizationApplication = z.object({
   email: z.email().optional().or(z.literal("")),
   phone: z.string().trim().min(7).max(32),
   address: z.string().trim().min(3).max(240),
+});
+
+const organizationResponse = organizationApplication.extend({
+  organizationId: z.union([z.cuid(), z.uuid()]),
 });
 
 function slugify(value: string) {
@@ -83,4 +89,74 @@ export async function submitOrganizationApplication(formData: FormData) {
     console.error("Organization application submission failed", error);
     return { ok: false as const, message: "We could not submit your organization. Please try again in a moment." };
   }
+}
+
+export async function respondToOrganizationInfo(formData: FormData) {
+  const session = await getCurrentSession();
+  if (!session || session.user.banned) redirect("/login");
+
+  const parsed = organizationResponse.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) redirect("/dashboard?organization=invalid");
+  const { organizationId, ...input } = parsed.data;
+  const submittedData = { ...input, email: input.email ?? "" };
+
+  const result = await withExplicitRlsTransaction({ actorId: session.user.id }, async tx => {
+    const membership = await tx.organizationMember.findFirst({
+      where: { organizationId, userId: session.user.id, role: "CHURCH_ADMIN", status: "ACTIVE" },
+      select: { organization: { select: { slug: true } } },
+    });
+    if (!membership) return { status: "not-authorized" as const };
+
+    const request = await tx.organizationVerification.findFirst({
+      where: { organizationId, status: "MORE_INFO_REQUESTED" },
+      orderBy: { submittedAt: "desc" },
+      select: { id: true },
+    });
+    if (!request) return { status: "not-requested" as const };
+
+    const submittedAt = new Date();
+    const updatedRequest = await tx.organizationVerification.updateMany({
+      where: { id: request.id, status: "MORE_INFO_REQUESTED" },
+      data: {
+        status: "PENDING",
+        submittedData,
+        submittedAt,
+        reviewedById: null,
+        reviewedAt: null,
+      },
+    });
+    if (updatedRequest.count !== 1) return { status: "not-requested" as const };
+
+    await tx.organization.update({
+      where: { id: organizationId },
+      data: {
+        name: input.name,
+        description: input.description,
+        email: input.email || null,
+        phone: input.phone,
+        address: input.address,
+        status: "PENDING_VERIFICATION",
+        verifiedAt: null,
+      },
+    });
+    await tx.auditLog.create({
+      data: {
+        organizationId,
+        actorId: session.user.id,
+        action: "ORGANIZATION_INFO_SUBMITTED",
+        targetType: "OrganizationVerification",
+        targetId: request.id,
+        metadata: { submittedFields: ["name", "description", "email", "phone", "address"] },
+      },
+    });
+    return { status: "submitted" as const, slug: membership.organization.slug };
+  });
+
+  if (result.status === "not-authorized") redirect("/dashboard?organization=not-authorized");
+  if (result.status === "not-requested") redirect("/dashboard?organization=not-requested");
+
+  revalidatePath("/dashboard");
+  revalidatePath("/admin/organizations");
+  revalidatePath(`/dashboard/organizations/${result.slug}`);
+  redirect("/dashboard?organization=updated");
 }

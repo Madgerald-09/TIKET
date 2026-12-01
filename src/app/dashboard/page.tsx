@@ -4,19 +4,38 @@ import { getCurrentSession } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
 import SignOutButton from "./sign-out-button";
 import { recoverRegistration } from "./actions";
+import { respondToOrganizationInfo } from "@/app/organization-actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ recovery?: string; view?: string }> }) {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ recovery?: string; view?: string; organization?: string }> }) {
   const session = await getCurrentSession();
   if (!session || session.user.banned) redirect("/login");
 
   const memberships = await prisma.organizationMember.findMany({
     where: { userId: session.user.id, status: "ACTIVE" },
-    include: { organization: { select: { id: true, name: true, slug: true, status: true } } },
+    include: {
+      organization: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          status: true,
+          description: true,
+          email: true,
+          phone: true,
+          address: true,
+          verificationRequests: {
+            orderBy: { submittedAt: "desc" },
+            take: 1,
+            select: { id: true, status: true, reviewNote: true, submittedAt: true },
+          },
+        },
+      },
+    },
     orderBy: { createdAt: "asc" },
   });
-  const { recovery, view } = await searchParams;
+  const { recovery, view, organization: organizationNotice } = await searchParams;
 
   if (memberships.length === 0 || view === "participant") {
     const upcomingEvents = await prisma.event.findMany({
@@ -66,13 +85,29 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       <p className="mt-12 text-xs font-bold tracking-[.18em] text-[var(--forest)]">ORGANIZATION WORKSPACES</p>
       <h1 className="serif mt-2 text-4xl text-[var(--deep)]">Welcome, {session.user.name}</h1>
       <p className="mt-2 text-[var(--muted)]">Choose an organization to manage its events and operations.</p>
+      {organizationNotice === "updated" && <p role="status" className="mt-5 rounded-lg bg-[#e6f3e8] p-3 text-sm text-[#287044]">Your updated details were sent to the administrator. The application is back in review.</p>}
+      {organizationNotice === "invalid" && <p role="alert" className="mt-5 rounded-lg bg-[#fbe8e5] p-3 text-sm text-[#a64239]">Check the organization details and try again.</p>}
+      {organizationNotice === "not-requested" && <p role="status" className="mt-5 rounded-lg bg-[#fff4d7] p-3 text-sm text-[#866314]">That information request is no longer open. Refresh the dashboard to see the latest status.</p>}
+      {organizationNotice === "not-authorized" && <p role="alert" className="mt-5 rounded-lg bg-[#fbe8e5] p-3 text-sm text-[#a64239]">Only an active organization administrator can submit this response.</p>}
       <div className="mt-8 grid gap-4 md:grid-cols-2">
-        {memberships.map(({ organization, role }) => (
+        {memberships.map(({ organization, role }) => {
+          const review = organization.verificationRequests[0];
+          const needsInfo = review?.status === "MORE_INFO_REQUESTED";
+          const rejected = organization.status === "REJECTED";
+          const statusStyle = organization.status === "VERIFIED"
+            ? "bg-[#e2f2e7] text-[#287044]"
+            : needsInfo
+              ? "bg-[#fff4d7] text-[#866314]"
+              : rejected || organization.status === "SUSPENDED"
+                ? "bg-[#fbe8e5] text-[#a64239]"
+                : "bg-[#fff4d7] text-[#866314]";
+
+          return (
           <article key={organization.id} className="rounded-xl border border-[var(--line)] bg-white p-5">
             <div className="flex items-center justify-between gap-2">
               <h2 className="serif text-xl text-[var(--deep)]">{organization.name}</h2>
-              <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${organization.status === "VERIFIED" ? "bg-[#e2f2e7] text-[#287044]" : "bg-[#fff4d7] text-[#866314]"}`}>
-                {organization.status.replaceAll("_", " ")}
+              <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${statusStyle}`}>
+                {needsInfo ? "ACTION REQUIRED" : organization.status.replaceAll("_", " ")}
               </span>
             </div>
             <p className="mt-2 text-sm text-[var(--muted)]">Your role: {role.replaceAll("_", " ")}</p>
@@ -80,13 +115,45 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               <Link href={`/dashboard/organizations/${organization.slug}`} className="mt-4 inline-flex rounded-lg bg-[var(--forest)] px-4 py-2.5 text-sm font-semibold text-white">
                 Open workspace →
               </Link>
+            ) : needsInfo ? (
+              <div className="mt-4 rounded-lg border border-[#eadba6] bg-[#fff9e7] p-4">
+                <p className="text-sm font-semibold text-[#6c551b]">The administrator needs more information</p>
+                <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[#5b6257]">{review.reviewNote || "Please update the organization details below."}</p>
+                <form action={respondToOrganizationInfo} className="mt-4 space-y-3 border-t border-[#eadba6] pt-4">
+                  <input type="hidden" name="organizationId" value={organization.id} />
+                  <label className="block text-sm font-medium text-[#4b5750]">Organization name
+                    <input name="name" required minLength={3} maxLength={120} defaultValue={organization.name} className="mt-1 block w-full rounded-lg border border-[#dce2dc] bg-white px-3 py-2" />
+                  </label>
+                  <label className="block text-sm font-medium text-[#4b5750]">Contact email
+                    <input name="email" type="email" defaultValue={organization.email || ""} className="mt-1 block w-full rounded-lg border border-[#dce2dc] bg-white px-3 py-2" />
+                  </label>
+                  <label className="block text-sm font-medium text-[#4b5750]">Contact phone
+                    <input name="phone" type="tel" required minLength={7} maxLength={32} defaultValue={organization.phone || ""} className="mt-1 block w-full rounded-lg border border-[#dce2dc] bg-white px-3 py-2" />
+                  </label>
+                  <label className="block text-sm font-medium text-[#4b5750]">Address
+                    <input name="address" required minLength={3} maxLength={240} defaultValue={organization.address || ""} className="mt-1 block w-full rounded-lg border border-[#dce2dc] bg-white px-3 py-2" />
+                  </label>
+                  <label className="block text-sm font-medium text-[#4b5750]">Description
+                    <textarea name="description" maxLength={2000} rows={3} defaultValue={organization.description} className="mt-1 block w-full rounded-lg border border-[#dce2dc] bg-white px-3 py-2" />
+                  </label>
+                  <button className="w-full rounded-lg bg-[var(--forest)] px-4 py-2.5 text-sm font-semibold text-white">Submit updated details for review</button>
+                </form>
+              </div>
+            ) : rejected ? (
+              <div className="mt-4 rounded-lg bg-[#fbe8e5] p-3 text-sm leading-6 text-[#a64239]">
+                <b>The application was rejected.</b>
+                {review?.reviewNote && <p className="mt-1 whitespace-pre-wrap">{review.reviewNote}</p>}
+              </div>
             ) : (
               <p className="mt-4 rounded-lg bg-[#f5f2e9] p-3 text-xs leading-5 text-[#5b6257]">
-                This organization is under review. Event submission will unlock after verification.
+                {review?.reviewNote
+                  ? `Your updated details have been submitted. The administrator is reviewing them. Previous request: ${review.reviewNote}`
+                  : "This organization is under review. Event submission will unlock after verification."}
               </p>
             )}
           </article>
-        ))}
+          );
+        })}
         <article className="rounded-xl border border-dashed border-[#cfd8d0] bg-white p-5">
           <h2 className="serif text-xl text-[var(--deep)]">Need another organization?</h2>
           <p className="mt-2 text-sm text-[var(--muted)]">Submit a church or organization for platform verification.</p>

@@ -113,7 +113,7 @@ before(async () => {
     ]);
     await adminClient.query('INSERT INTO public."Refund" (id,"organizationId","registrationId",amount,reason,"updatedAt") VALUES ($1,$2,$3,10,$4,now()),($5,$6,$7,10,$8,now())', [ids.refundA, ids.orgA, ids.registrationA, "Reason A", ids.refundB, ids.orgB, ids.registrationB, "Reason B"]);
     await adminClient.query('INSERT INTO public."QRCheckIn" (id,"organizationId","eventId","ticketId","staffUserId") VALUES ($1,$2,$3,$4,$5),($6,$7,$8,$9,$10)', [ids.checkinA, ids.orgA, ids.eventA, ids.ticketA, ids.entrance, ids.checkinB, ids.orgB, ids.eventB, ids.ticketB, ids.userB]);
-    await adminClient.query('INSERT INTO public."OrganizationVerification" (id,"organizationId","submittedData","documentKeys") VALUES ($1,$2,$3,ARRAY[]::text[]),($4,$5,$6,ARRAY[]::text[])', [ids.verificationA, ids.orgA, JSON.stringify({ submitted: "A" }), ids.verificationB, ids.orgB, JSON.stringify({ submitted: "B" })]);
+    await adminClient.query('INSERT INTO public."OrganizationVerification" (id,"organizationId",status,"submittedData","documentKeys") VALUES ($1,$2,\'PENDING\',$3,ARRAY[]::text[]),($4,$5,\'MORE_INFO_REQUESTED\',$6,ARRAY[]::text[])', [ids.verificationA, ids.orgA, JSON.stringify({ submitted: "A" }), ids.verificationB, ids.orgB, JSON.stringify({ submitted: "B" })]);
     await adminClient.query('INSERT INTO public."EventApproval" (id,"eventId",status,snapshot) VALUES ($1,$2,\'PENDING\',$3),($4,$5,\'PENDING\',$6)', [ids.approvalA, ids.eventA, JSON.stringify({ tenant: "A" }), ids.approvalB, ids.eventB, JSON.stringify({ tenant: "B" })]);
     await adminClient.query('INSERT INTO public."WaitlistEntry" (id,reference,"organizationId","eventId","ticketCategoryId","fullName",phone,position) VALUES ($1,$2,$3,$4,$5,$6,$7,1),($8,$9,$10,$11,$12,$13,$14,1)', [ids.waitlistA, ids.waitlistA, ids.orgA, ids.eventA, ids.ticketCategoryA, "Wait A", "+251911111111", ids.waitlistB, ids.waitlistB, ids.orgB, ids.eventB, ids.ticketCategoryB, "Wait B", "+251922222222"]);
     await adminClient.query('INSERT INTO public."AuditLog" (id,"organizationId","actorId",action,"targetType") VALUES ($1,$2,$3,$4,$5),($6,$7,$8,$9,$10)', [`audit_a_${suffix}`, ids.orgA, ids.userA, "TEST_A", "RLS", `audit_b_${suffix}`, ids.orgB, ids.userB, "TEST_B", "RLS"]);
@@ -161,6 +161,24 @@ test("signed organization identity scopes events, members, receipts, refunds, re
     assert.deepEqual(await rows(client, "QRCheckIn"), [ids.checkinA]);
     assert.deepEqual(await rows(client, "WaitlistEntry"), [ids.waitlistA]);
     assert.deepEqual((await client.query('SELECT id FROM public."AuditLog"')).rows.map(row => row.id), [`audit_a_${suffix}`]);
+  });
+});
+
+test("organization admins can resubmit only a verification awaiting their response", async () => {
+  await inAppContext({ actorId: ids.userB }, async client => {
+    const updated = await client.query(
+      'UPDATE public."OrganizationVerification" SET status = \'PENDING\', "submittedData" = $2, "submittedAt" = now() WHERE id = $1 AND status = \'MORE_INFO_REQUESTED\' RETURNING id',
+      [ids.verificationB, JSON.stringify({ submitted: "B updated" })],
+    );
+    assert.deepEqual(updated.rows.map(row => row.id), [ids.verificationB]);
+  });
+
+  await inAppContext({ actorId: ids.userA }, async client => {
+    const crossTenantUpdate = await client.query(
+      'UPDATE public."OrganizationVerification" SET status = \'PENDING\' WHERE id = $1 RETURNING id',
+      [ids.verificationB],
+    );
+    assert.deepEqual(crossTenantUpdate.rows, []);
   });
 });
 

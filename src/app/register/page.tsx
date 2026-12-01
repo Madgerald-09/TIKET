@@ -276,6 +276,7 @@ export default function RegisterPage() {
 
               <form action={submitOrganization} className="mt-6 space-y-4">
                 <Field name="name" label="Church or organization name" required minLength={3} />
+                <Field name="email" label="Organization contact email (optional)" type="email" />
                 <Field name="phone" label="Contact phone" type="tel" required />
                 <Field name="address" label="Address or city" required />
                 <label className="block text-sm font-medium text-[#4b5750]">

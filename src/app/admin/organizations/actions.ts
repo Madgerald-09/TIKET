@@ -10,18 +10,13 @@ export async function reviewOrganization(formData: FormData) {
   const actor = await requireSystemAdministrator();
   const parsed = organizationReviewInput.safeParse(Object.fromEntries(formData));
   if (!parsed.success) throw new Error("Invalid organization review.");
-  const { organizationId, verificationId, decision, reason } = parsed.data;
+  const { organizationId, verificationId, submittedAt, decision, reason } = parsed.data;
 
   const reviewed = await withRlsTransaction(async tx => {
-    const request = await tx.organizationVerification.findFirst({
-      where: { id: verificationId, organizationId, status: "PENDING" },
-      select: { id: true },
-    });
-    if (!request) return false;
     const nextStatus = decision === "APPROVED" ? "VERIFIED" : decision === "REJECTED" ? "REJECTED" : "PENDING_VERIFICATION";
     const reviewedAt = new Date();
     const claimed = await tx.organizationVerification.updateMany({
-      where: { id: request.id, status: "PENDING" },
+      where: { id: verificationId, organizationId, status: "PENDING", submittedAt },
       data: { status: decision, reviewNote: reason || null, reviewedById: actor.id, reviewedAt },
     });
     if (claimed.count !== 1) return false;
@@ -36,7 +31,7 @@ export async function reviewOrganization(formData: FormData) {
         organizationId,
         action: `ORGANIZATION_${decision}`,
         targetType: "OrganizationVerification",
-        targetId: request.id,
+        targetId: verificationId,
         metadata: { reason: reason || null },
       },
     });
