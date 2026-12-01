@@ -12,8 +12,10 @@ const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: secu
 try {
   const user = await prisma.user.findUnique({ where: { email }, select: { id: true, email: true, systemRole: true } });
   if (!user) throw new Error(`No TIKÉT account exists for ${email}. Register and verify the address first.`);
-  await prisma.user.update({ where: { id: user.id }, data: { systemRole: "SUPER_ADMIN" } });
-  await prisma.auditLog.create({ data: { actorId: user.id, action: "SYSTEM_ROLE_BOOTSTRAP", targetType: "User", targetId: user.id, metadata: { role: "SUPER_ADMIN" } } });
+  await prisma.$transaction(async tx => {
+    await tx.user.update({ where: { id: user.id }, data: { systemRole: "SUPER_ADMIN" } });
+    await tx.auditLog.create({ data: { actorId: user.id, action: "SYSTEM_ROLE_BOOTSTRAP", targetType: "User", targetId: user.id, metadata: { role: "SUPER_ADMIN" } } });
+  });
   console.log(`Granted SUPER_ADMIN to ${user.email}.`);
 } finally {
   await prisma.$disconnect();
