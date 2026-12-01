@@ -164,6 +164,65 @@ test("signed organization identity scopes events, members, receipts, refunds, re
   });
 });
 
+test("organization signup can retry a slug hidden by tenant RLS", async () => {
+  const prisma = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: appUrl, max: 1, connectionTimeoutMillis: 10_000, keepAlive: true }),
+  });
+  const context = JSON.stringify({ actorId: ids.userA });
+  const signature = createHmac("sha256", secret).update(context).digest("hex");
+  const rollback = new Error("rollback signup fixture");
+
+  try {
+    await assert.rejects(prisma.$transaction(async tx => {
+      await tx.$executeRaw`SELECT set_config('tiket.context', ${context}, true), set_config('tiket.context_sig', ${signature}, true)`;
+
+      const hiddenOrganization = await tx.organization.findUnique({
+        where: { slug: `org-b-${suffix}` },
+        select: { id: true },
+      });
+      assert.equal(hiddenOrganization, null);
+
+      const collision = await tx.organization.createMany({
+        data: [{
+          id: `rls_hidden_slug_${suffix}`,
+          name: "Retry Signup",
+          slug: `org-b-${suffix}`,
+          status: "PENDING_VERIFICATION",
+          phone: "+251900000000",
+          address: "Addis Ababa",
+        }],
+        skipDuplicates: true,
+      });
+      assert.equal(collision.count, 0);
+
+      const retryId = `rls_slug_retry_${suffix}`;
+      const retry = await tx.organization.createMany({
+        data: [{
+          id: retryId,
+          name: "Retry Signup",
+          slug: `org-retry-${suffix}`,
+          status: "PENDING_VERIFICATION",
+          phone: "+251900000000",
+          address: "Addis Ababa",
+        }],
+        skipDuplicates: true,
+      });
+      assert.equal(retry.count, 1);
+      await tx.organizationMember.create({
+        data: {
+          organizationId: retryId,
+          userId: ids.userA,
+          role: "CHURCH_ADMIN",
+          status: "ACTIVE",
+        },
+      });
+      throw rollback;
+    }), { message: rollback.message });
+  } finally {
+    await prisma.$disconnect();
+  }
+});
+
 test("authenticated applicant can submit an organization and its verification records under RLS", async () => {
   const client = await app.connect();
   const organizationId = `rls_signup_org_${suffix}`;

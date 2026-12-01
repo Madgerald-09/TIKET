@@ -34,25 +34,35 @@ export async function submitOrganizationApplication(formData: FormData) {
   // Signup must never rely on a second session lookup. The transaction verifies
   // that PostgreSQL accepted the exact authenticated actor before it writes.
   const created = await withExplicitRlsTransaction({ actorId }, async tx => {
-    const organizationId = randomUUID();
     let slug = baseSlug;
-    for (let suffix = 2; await tx.organization.findUnique({ where: { slug }, select: { id: true } }); suffix++) {
-      slug = `${baseSlug}-${suffix}`;
+    let organizationId = "";
+    let inserted = false;
+
+    for (let attempt = 0; attempt < 5; attempt++) {
+      organizationId = randomUUID();
+      const result = await tx.organization.createMany({
+        data: [{
+          id: organizationId,
+          name: input.name,
+          slug,
+          description: input.description,
+          email: input.email || null,
+          phone: input.phone,
+          address: input.address,
+          status: "PENDING_VERIFICATION",
+        }],
+        skipDuplicates: true,
+      });
+
+      if (result.count === 1) {
+        inserted = true;
+        break;
+      }
+
+      slug = `${baseSlug.slice(0, 63)}-${randomUUID().replaceAll("-", "").slice(0, 16)}`;
     }
-    // create() uses INSERT ... RETURNING, which the SELECT policy hides until membership exists.
-    const inserted = await tx.organization.createMany({
-      data: [{
-        id: organizationId,
-        name: input.name,
-        slug,
-        description: input.description,
-        email: input.email || null,
-        phone: input.phone,
-        address: input.address,
-        status: "PENDING_VERIFICATION",
-      }],
-    });
-    if (inserted.count !== 1) throw new Error("Organization application insert did not create exactly one row.");
+    if (!inserted) throw new Error("Could not reserve a unique organization URL after several attempts.");
+
     await tx.organizationMember.create({ data: { organizationId, userId: session.user.id, role: "CHURCH_ADMIN", status: "ACTIVE" } });
     await tx.organizationVerification.create({ data: { organizationId, submittedData: input, documentKeys: [] } });
     await tx.auditLog.create({
