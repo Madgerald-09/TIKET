@@ -10,7 +10,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/capacity.test.ts tests/csv.test.ts tests/ticket-crypto.test.ts tests/postgres-connection.test.ts tests/auth-trusted-origins.test.ts",
+    "test": "node --experimental-strip-types --test tests/capacity.test.ts tests/csv.test.ts tests/ticket-crypto.test.ts tests/postgres-connection.test.ts tests/auth-trusted-origins.test.ts tests/organization-review-input.test.ts",
     "test:integration": "node --env-file=.env --experimental-strip-types --test tests/rls.integration.test.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",

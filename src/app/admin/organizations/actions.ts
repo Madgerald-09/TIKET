@@ -1,19 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
 import { requireSystemAdministrator } from "@/lib/authorization";
 import { withRlsTransaction } from "@/lib/prisma";
-
-const reviewInput = z.object({
-  organizationId: z.cuid(),
-  decision: z.enum(["APPROVED", "REJECTED", "MORE_INFO_REQUESTED"]),
-  reason: z.string().trim().max(1000).optional(),
-});
+import { organizationReviewInput } from "./review-input";
 
 export async function reviewOrganization(formData: FormData) {
   const actor = await requireSystemAdministrator();
-  const parsed = reviewInput.safeParse(Object.fromEntries(formData));
+  const parsed = organizationReviewInput.safeParse(Object.fromEntries(formData));
   if (!parsed.success) throw new Error("Invalid organization review.");
   const { organizationId, decision, reason } = parsed.data;
 
