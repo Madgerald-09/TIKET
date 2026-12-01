@@ -3,9 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
+import { getCurrentSession } from "@/lib/authorization";
 import { prisma, withDatabaseContext, withRlsTransaction } from "@/lib/prisma";
 import { deletePrivateObject, storePaymentProof } from "@/lib/storage";
 import { consumeRateLimit } from "@/lib/rate-limit";
+import { createNotifications, notifyOrganizationStaffForRegistration } from "@/lib/notifications";
 
 const inputSchema = z.object({
   reference: z.string().regex(/^TK-\d{4}-[A-F0-9]{24}$/),
@@ -23,6 +25,7 @@ export async function submitPaymentProof(formData: FormData) {
   const proof = formData.get("proof");
   if (!parsed.success || !(proof instanceof File) || !proof.size) return { ok: false as const, message: "Complete all required fields and attach a receipt." };
   const input = parsed.data;
+  const session = await getCurrentSession();
   return withDatabaseContext({ registrationReference: input.reference }, async () => {
   const normalizedPhone = input.phone.replace(/[\s()-]/g, "");
   let stored: Awaited<ReturnType<typeof storePaymentProof>> | undefined;
@@ -72,6 +75,24 @@ export async function submitPaymentProof(formData: FormData) {
       });
       await tx.registration.update({ where: { id: registration.id }, data: { status: "PAYMENT_PENDING", reservationExpiresAt: null } });
       await tx.auditLog.create({ data: { organizationId: registration.organizationId, action: "PAYMENT_PROOF_SUBMITTED", targetType: "Payment", targetId: payment.id, metadata: { registrationId: registration.id, amount: input.amount, status: "PENDING" } } });
+      await notifyOrganizationStaffForRegistration(tx, registration.organizationId, registration.id, {
+        type: "PAYMENT_PROOF",
+        title: "Payment proof needs review",
+        body: `A payment receipt was submitted for registration ${registration.reference}.`,
+        href: "/dashboard",
+        data: { reference: registration.reference },
+      });
+      if (session && !session.user.banned && session.user.emailVerified && registration.contactEmail
+        && session.user.email.toLowerCase() === registration.contactEmail.toLowerCase()) {
+        await createNotifications(tx, [session.user.id], {
+          organizationId: registration.organizationId,
+          type: "PAYMENT_PROOF",
+          title: "Payment proof submitted",
+          body: "Your receipt is waiting for organizer review.",
+          href: `/registrations/${registration.reference}`,
+          data: { reference: registration.reference, registrationId: registration.id },
+        });
+      }
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     revalidatePath(`/registrations/${input.reference}`);
     return { ok: true as const };

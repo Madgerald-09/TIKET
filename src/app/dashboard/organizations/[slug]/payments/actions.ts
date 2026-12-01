@@ -6,6 +6,7 @@ import { z } from "zod";
 import { requireOrganizationRole } from "@/lib/authorization";
 import { prisma, withRlsTransaction } from "@/lib/prisma";
 import { issueTicket } from "@/lib/tickets";
+import { notifyRegistrationContact } from "@/lib/notifications";
 
 const decisionSchema=z.object({paymentId:z.cuid(),decision:z.enum(["APPROVED","REJECTED","MORE_INFO_REQUESTED"]),note:z.string().trim().max(1000).optional()});
 
@@ -33,6 +34,27 @@ export async function decidePayment(formData:FormData){
       }
     }
     await tx.auditLog.create({data:{actorId:scope.userId,organizationId:current.organizationId,action:`PAYMENT_${decision}`,targetType:"Payment",targetId:paymentId,metadata:{registrationId:current.registrationId,amount:Number(current.amount),note:note||null}}});
+    const notificationType = decision === "APPROVED" ? "PAYMENT_APPROVED" : decision === "REJECTED" ? "PAYMENT_REJECTED" : "MORE_INFO";
+    await notifyRegistrationContact(tx, current.organizationId, current.registrationId, current.registration.contactEmail, {
+      type: notificationType,
+      title: decision === "APPROVED" ? "Payment approved" : decision === "REJECTED" ? "Payment rejected" : "More payment information needed",
+      body: decision === "APPROVED"
+        ? "Your payment was approved and your tickets are ready."
+        : decision === "REJECTED"
+          ? `Your payment was rejected${note ? `: ${note}` : "."}`
+          : `The organizer needs more information about your payment: ${note}`,
+      href: `/registrations/${current.registration.reference}`,
+      data: { reference: current.registration.reference, paymentId },
+    });
+    if (decision === "APPROVED") {
+      await notifyRegistrationContact(tx, current.organizationId, current.registrationId, current.registration.contactEmail, {
+        type: "TICKET",
+        title: "Your tickets are ready",
+        body: `Tickets for registration ${current.registration.reference} have been issued.`,
+        href: `/registrations/${current.registration.reference}`,
+        data: { reference: current.registration.reference },
+      });
+    }
   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
   revalidatePath(`/dashboard/organizations`);
   revalidatePath(`/registrations`);

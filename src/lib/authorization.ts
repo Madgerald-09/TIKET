@@ -18,6 +18,7 @@ export async function getCurrentSession() {
 export async function requireUser() {
   const session = await getCurrentSession();
   if (!session || session.user.banned) throw new AuthorizationError("Sign in to continue.");
+  if (!session.user.emailVerified) throw new AuthorizationError("Verify your email address before continuing.");
   return { user: session.user, session: session.session };
 }
 

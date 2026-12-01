@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getCurrentSession } from "@/lib/authorization";
 import { withExplicitRlsTransaction } from "@/lib/prisma";
+import { createNotifications, notifyPlatformAdministrators } from "@/lib/notifications";
 
 const organizationApplication = z.object({
   name: z.string().trim().min(3).max(120),
@@ -26,6 +27,7 @@ function slugify(value: string) {
 export async function submitOrganizationApplication(formData: FormData) {
   const session = await getCurrentSession();
   if (!session || session.user.banned) return { ok: false as const, message: "Sign in before submitting an organization." };
+  if (!session.user.emailVerified) return { ok: false as const, message: "Verify your email address before submitting an organization." };
 
   const parsed = organizationApplication.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { ok: false as const, message: "Check the organization details and try again." };
@@ -81,6 +83,21 @@ export async function submitOrganizationApplication(formData: FormData) {
         metadata: { submittedName: input.name },
       },
     });
+    await createNotifications(tx, [actorId], {
+      organizationId,
+      type: "ORGANIZATION_APPLICATION",
+      title: "Organization application submitted",
+      body: "Your application is now waiting for administrator review.",
+      href: "/dashboard",
+      data: { organizationId },
+    });
+    await notifyPlatformAdministrators(tx, organizationId, {
+      type: "ORGANIZATION_APPLICATION",
+      title: "Organization application needs review",
+      body: `${input.name} has submitted an organization application.`,
+      href: "/admin/organizations",
+      data: { organizationId },
+    });
     return { id: organizationId, name: input.name, slug };
   });
 
@@ -94,6 +111,7 @@ export async function submitOrganizationApplication(formData: FormData) {
 export async function respondToOrganizationInfo(formData: FormData) {
   const session = await getCurrentSession();
   if (!session || session.user.banned) redirect("/login");
+  if (!session.user.emailVerified) redirect("/login?verify=1");
 
   const parsed = organizationResponse.safeParse(Object.fromEntries(formData));
   if (!parsed.success) redirect("/dashboard?organization=invalid");
@@ -148,6 +166,21 @@ export async function respondToOrganizationInfo(formData: FormData) {
         targetId: request.id,
         metadata: { submittedFields: ["name", "description", "email", "phone", "address"] },
       },
+    });
+    await createNotifications(tx, [session.user.id], {
+      organizationId,
+      type: "ORGANIZATION_RESPONSE",
+      title: "Organization information resubmitted",
+      body: "Your updated details were sent to the administrator and the application is back in review.",
+      href: "/dashboard",
+      data: { organizationId },
+    });
+    await notifyPlatformAdministrators(tx, organizationId, {
+      type: "ORGANIZATION_RESPONSE",
+      title: "Organization application resubmitted",
+      body: `${input.name} has responded to the request for more information.`,
+      href: "/admin/organizations",
+      data: { organizationId },
     });
     return { status: "submitted" as const, slug: membership.organization.slug };
   });

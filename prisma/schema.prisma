@@ -95,6 +95,11 @@ enum NotificationType {
   REFUND_STATUS
   EVENT_REMINDER
   CERTIFICATE
+  ORGANIZATION_APPLICATION
+  ORGANIZATION_INFO_REQUESTED
+  ORGANIZATION_REVIEW
+  ORGANIZATION_RESPONSE
+  EVENT_REVIEW
 }
 enum DeliveryStatus {
   PENDING
@@ -276,6 +281,7 @@ model Event {
   slug                String      @unique
   description         String
   posterKey           String?
+  posterContentType   String?
   startsAt            DateTime
   endsAt              DateTime?
   location             String
@@ -283,6 +289,8 @@ model Event {
   capacity             Int
   contactInfo          String?
   terms                String?
+  termsFileKey         String?
+  termsFileName        String?
   status               EventStatus @default(DRAFT)
   approvedAt           DateTime?
   publishedAt          DateTime?

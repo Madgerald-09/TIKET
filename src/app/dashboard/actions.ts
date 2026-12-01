@@ -18,6 +18,7 @@ function normalizePhone(phone: string) {
 export async function recoverRegistration(formData: FormData) {
   const session = await getCurrentSession();
   if (!session || session.user.banned) redirect("/login");
+  if (!session.user.emailVerified) redirect("/login?verify=1");
 
   const parsed = recoverySchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) redirect("/dashboard?view=participant&recovery=failed");

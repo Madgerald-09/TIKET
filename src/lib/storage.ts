@@ -13,10 +13,16 @@ import {
   S3Client,
   S3ServiceException,
 } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 type StorageDriver = "local" | "blob" | "r2";
 type R2Proof = { objectKey: string; contentType: string; sizeBytes: number; sha256: string };
+export type EventAssetKind = "poster" | "terms";
+export type StoredEventAsset = { objectKey: string; contentType: string; sizeBytes: number; originalName: string };
 let r2Client: { client: S3Client; bucket: string } | undefined;
+
+const paymentProofObjectKeyPattern = /^payment-proofs\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}$/i;
+const eventAssetObjectKeyPattern = /^event-assets\/[a-z0-9_-]{1,64}\/[0-9a-f-]{36}$/i;
 
 function storageDriver(): StorageDriver {
   const configured = process.env.STORAGE_DRIVER;
@@ -35,7 +41,7 @@ function localRoot() {
 }
 
 function localPath(objectKey: string) {
-  assertPaymentProofObjectKey(objectKey);
+  assertPrivateObjectKey(objectKey);
   const root = localRoot();
   const file = path.resolve(root, ...objectKey.split("/"));
   if (!file.startsWith(`${root}${path.sep}`)) throw new Error("Invalid private object key.");
@@ -43,8 +49,32 @@ function localPath(objectKey: string) {
 }
 
 function assertPaymentProofObjectKey(objectKey: string) {
-  if (!/^payment-proofs\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}$/i.test(objectKey)) {
+  if (!paymentProofObjectKeyPattern.test(objectKey)) {
     throw new Error("Invalid private payment proof object key.");
+  }
+}
+
+function assertPrivateObjectKey(objectKey: string) {
+  if (!paymentProofObjectKeyPattern.test(objectKey) && !eventAssetObjectKeyPattern.test(objectKey)) {
+    throw new Error("Invalid private object key.");
+  }
+}
+
+function assertEventAssetObjectKey(objectKey: string, organizationId: string) {
+  assertPrivateObjectKey(objectKey);
+  if (!eventAssetObjectKeyPattern.test(objectKey) || objectKey.split("/")[1] !== organizationId) {
+    throw new EventAssetError("That event file is invalid. Upload it again.");
+  }
+}
+
+export function assertEventAssetKeyForOrganization(objectKey: string, organizationId: string) {
+  assertEventAssetObjectKey(objectKey, organizationId);
+}
+
+export class EventAssetError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "EventAssetError";
   }
 }
 
@@ -104,7 +134,7 @@ function privateFileSignature(objectKey: string, expires: string) {
 }
 
 export function verifyPrivateFileSignature(objectKey: string, expires: string, signature: string) {
-  if (!/^payment-proofs\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}$/i.test(objectKey)) return false;
+  if (!paymentProofObjectKeyPattern.test(objectKey)) return false;
   if (!/^\d{10,13}$/.test(expires) || Number(expires) < Date.now() / 1000 || Number(expires) > Date.now() / 1000 + 130) return false;
   const actual = Buffer.from(signature);
   const expected = Buffer.from(privateFileSignature(objectKey, expires));
@@ -116,6 +146,126 @@ const allowed = {
   "image/png": (bytes: Uint8Array) => bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 && bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a,
   "application/pdf": (bytes: Uint8Array) => new TextDecoder().decode(bytes.slice(0, 5)) === "%PDF-",
 } as const;
+
+const eventAssetAllowed = {
+  poster: {
+    "image/jpeg": (bytes: Uint8Array) => bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff,
+    "image/png": (bytes: Uint8Array) => bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 && bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a,
+    "image/webp": (bytes: Uint8Array) => new TextDecoder().decode(bytes.slice(0, 4)) === "RIFF" && new TextDecoder().decode(bytes.slice(8, 12)) === "WEBP",
+  },
+  terms: {
+    "application/pdf": (bytes: Uint8Array) => new TextDecoder().decode(bytes.slice(0, 5)) === "%PDF-",
+  },
+} as const;
+
+const eventAssetSizeLimit: Record<EventAssetKind, number> = {
+  poster: 5 * 1024 * 1024,
+  terms: 10 * 1024 * 1024,
+};
+
+function isAllowedEventAssetType(kind: EventAssetKind, contentType: string) {
+  return kind === "poster"
+    ? contentType in eventAssetAllowed.poster
+    : contentType in eventAssetAllowed.terms;
+}
+
+function safeOriginalName(name: string) {
+  return name.replace(/[\r\n"\\/]/g, "_").slice(0, 180) || "event-terms.pdf";
+}
+
+function validateEventAssetFile(file: File, kind: EventAssetKind) {
+  if (!file.size || file.size > eventAssetSizeLimit[kind]) {
+    const limitMb = eventAssetSizeLimit[kind] / (1024 * 1024);
+    throw new EventAssetError(`${kind === "poster" ? "Event image" : "Terms PDF"} must be ${limitMb} MB or smaller.`);
+  }
+  if (!isAllowedEventAssetType(kind, file.type)) {
+    throw new EventAssetError(kind === "poster" ? "Upload a JPG, PNG, or WebP event image." : "Upload a PDF terms document.");
+  }
+}
+
+function isEventAssetSignatureValid(kind: EventAssetKind, contentType: string, bytes: Uint8Array) {
+  if (kind === "poster") {
+    if (contentType === "image/jpeg") return eventAssetAllowed.poster["image/jpeg"](bytes);
+    if (contentType === "image/png") return eventAssetAllowed.poster["image/png"](bytes);
+    if (contentType === "image/webp") return eventAssetAllowed.poster["image/webp"](bytes);
+    return false;
+  }
+  return contentType === "application/pdf" && eventAssetAllowed.terms["application/pdf"](bytes);
+}
+
+export async function createEventAssetUploadUrl(
+  organizationId: string,
+  kind: EventAssetKind,
+  contentType: string,
+  sizeBytes: number,
+) {
+  if (storageDriver() !== "r2") throw new Error("Direct event uploads require R2 storage.");
+  if (!Number.isInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > eventAssetSizeLimit[kind]) {
+    const limitMb = eventAssetSizeLimit[kind] / (1024 * 1024);
+    throw new EventAssetError(`${kind === "poster" ? "Event image" : "Terms PDF"} must be ${limitMb} MB or smaller.`);
+  }
+  if (!isAllowedEventAssetType(kind, contentType)) {
+    throw new EventAssetError(kind === "poster" ? "Upload a JPG, PNG, or WebP event image." : "Upload a PDF terms document.");
+  }
+  const { client, bucket } = getR2Client();
+  const objectKey = `event-assets/${organizationId}/${randomUUID()}`;
+  const uploadUrl = await getSignedUrl(
+    client,
+    new PutObjectCommand({ Bucket: bucket, Key: objectKey, ContentType: contentType }),
+    { expiresIn: 300 },
+  );
+  return { objectKey, uploadUrl, contentType };
+}
+
+export async function storeEventAsset(file: File, organizationId: string, kind: EventAssetKind): Promise<StoredEventAsset> {
+  validateEventAssetFile(file, kind);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (!isEventAssetSignatureValid(kind, file.type, bytes)) {
+    throw new EventAssetError(kind === "poster" ? "The image file is invalid. Upload a JPG, PNG, or WebP image." : "The terms file is not a valid PDF.");
+  }
+  const objectKey = `event-assets/${organizationId}/${randomUUID()}`;
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const driver = storageDriver();
+
+  if (driver === "local") {
+    const filePath = localPath(objectKey);
+    await mkdir(path.dirname(filePath), { recursive: true, mode: 0o700 });
+    await writeFile(filePath, bytes, { flag: "wx", mode: 0o600 });
+  } else if (driver === "blob") {
+    const auth = await blobOptions();
+    await put(objectKey, Buffer.from(bytes), {
+      ...auth,
+      access: "private",
+      contentType: file.type,
+      addRandomSuffix: false,
+      allowOverwrite: false,
+    });
+  } else {
+    await putR2Object(objectKey, bytes, file.type, sha256);
+  }
+
+  return { objectKey, contentType: file.type, sizeBytes: bytes.length, originalName: safeOriginalName(file.name) };
+}
+
+export async function verifyEventAssetUpload(objectKey: string, organizationId: string, kind: EventAssetKind) {
+  assertEventAssetObjectKey(objectKey, organizationId);
+  if (storageDriver() !== "r2") throw new Error("Direct event uploads require R2 storage.");
+  const { client, bucket } = getR2Client();
+  const metadata = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: objectKey }));
+  const contentType = metadata.ContentType || "";
+  const sizeBytes = metadata.ContentLength || 0;
+  if (!sizeBytes || sizeBytes > eventAssetSizeLimit[kind] || !isAllowedEventAssetType(kind, contentType)) {
+    throw new EventAssetError("The uploaded event file is invalid or too large. Upload it again.");
+  }
+  const result = await client.send(new GetObjectCommand({ Bucket: bucket, Key: objectKey, Range: "bytes=0-11" }));
+  if (!result.Body) throw new EventAssetError("The uploaded event file could not be verified. Upload it again.");
+  const signature = await result.Body.transformToByteArray();
+  if (!isEventAssetSignatureValid(kind, contentType, signature)) {
+    await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: objectKey }));
+    throw new EventAssetError(kind === "poster" ? "The uploaded file is not a valid image." : "The uploaded file is not a valid PDF.");
+  }
+  return { objectKey, contentType, sizeBytes };
+}
 
 export async function storePaymentProof(file: File) {
   const driver = storageDriver();
@@ -149,7 +299,7 @@ export async function storePaymentProof(file: File) {
 }
 
 export async function deletePrivateObject(objectKey: string) {
-  assertPaymentProofObjectKey(objectKey);
+  assertPrivateObjectKey(objectKey);
   if (storageDriver() === "local") {
     await unlink(localPath(objectKey)).catch(() => undefined);
     return;
@@ -179,7 +329,7 @@ export async function getPrivateDownloadUrl(objectKey: string, filename: string)
 }
 
 export async function readPrivateObject(objectKey: string) {
-  assertPaymentProofObjectKey(objectKey);
+  assertPrivateObjectKey(objectKey);
   const driver = storageDriver();
   if (driver === "local") return readFile(localPath(objectKey));
 
@@ -188,6 +338,11 @@ export async function readPrivateObject(objectKey: string) {
   const result = await client.send(new GetObjectCommand({ Bucket: bucket, Key: objectKey }));
   if (!result.Body) throw new Error("Private payment proof was not found in R2.");
   return Buffer.from(await result.Body.transformToByteArray());
+}
+
+export async function readEventAsset(objectKey: string, organizationId: string) {
+  assertEventAssetObjectKey(objectKey, organizationId);
+  return readPrivateObject(objectKey);
 }
 
 async function readBlobObject(objectKey: string) {

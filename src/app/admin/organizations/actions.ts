@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireSystemAdministrator } from "@/lib/authorization";
 import { withRlsTransaction } from "@/lib/prisma";
+import { createNotifications } from "@/lib/notifications";
 import { organizationReviewInput } from "./review-input";
 
 export async function reviewOrganization(formData: FormData) {
@@ -34,6 +35,25 @@ export async function reviewOrganization(formData: FormData) {
         targetId: verificationId,
         metadata: { reason: reason || null },
       },
+    });
+    const applicants = await tx.organizationMember.findMany({
+      where: { organizationId, role: "CHURCH_ADMIN", status: "ACTIVE" },
+      select: { userId: true },
+    });
+    const infoRequested = decision === "MORE_INFO_REQUESTED";
+    await createNotifications(tx, applicants.map(member => member.userId), {
+      organizationId,
+      type: infoRequested ? "ORGANIZATION_INFO_REQUESTED" : "ORGANIZATION_REVIEW",
+      title: infoRequested
+        ? "More information is needed"
+        : decision === "APPROVED" ? "Organization approved" : "Organization application rejected",
+      body: infoRequested
+        ? `The administrator requested additional information: ${reason}`
+        : decision === "APPROVED"
+          ? "Your organization has been approved. You can now submit events for review."
+          : `Your organization application was rejected: ${reason}`,
+      href: "/dashboard",
+      data: { organizationId, decision },
     });
     return true;
   });

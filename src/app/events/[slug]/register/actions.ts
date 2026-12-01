@@ -2,10 +2,12 @@
 
 import { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
+import { getCurrentSession } from "@/lib/authorization";
 import { withDatabaseContext, withRlsTransaction } from "@/lib/prisma";
 import { issueTicket } from "@/lib/tickets";
 import { canReserveCapacity } from "@/lib/capacity";
 import { randomBytes } from "node:crypto";
+import { createNotifications, notifyOrganizationStaffForRegistration } from "@/lib/notifications";
 
 const schema = z.object({
   eventSlug: z.string().min(1).max(100),
@@ -32,6 +34,11 @@ export async function submitEventRegistration(formData: FormData) {
   if (!parsed.success) return { ok: false as const, message: "Check the registration details and try again." };
   const input = parsed.data;
   const normalizedPhone = input.phone.replace(/[\s()-]/g, "");
+  const session = await getCurrentSession();
+  const participantUserId = session && !session.user.banned && session.user.emailVerified && input.email
+    && session.user.email.toLowerCase() === input.email.trim().toLowerCase()
+    ? session.user.id
+    : null;
 
   try {
     const result = await withDatabaseContext({ idempotencyKey: input.idempotencyKey }, () => withRlsTransaction(async tx => {
@@ -84,6 +91,23 @@ export async function submitEventRegistration(formData: FormData) {
       });
 
       await tx.auditLog.create({ data: { organizationId: event.organizationId, action: "REGISTRATION_SUBMITTED", targetType: "Registration", targetId: registration.id, metadata: { reference, quantity: registration.participants.length, status: registration.status } } });
+      await notifyOrganizationStaffForRegistration(tx, event.organizationId, registration.id, {
+        type: "REGISTRATION",
+        title: "New event registration",
+        body: `${input.contactName} registered ${registration.participants.length} participant${registration.participants.length === 1 ? "" : "s"} for ${event.name}.`,
+        href: "/dashboard",
+        data: { reference, eventSlug: event.slug },
+      });
+      await createNotifications(tx, participantUserId ? [participantUserId] : [], {
+        organizationId: event.organizationId,
+        type: free ? "TICKET" : "REGISTRATION",
+        title: free ? "Your event tickets are ready" : "Registration received",
+        body: free
+          ? `Your registration for ${event.name} is confirmed and your tickets are ready.`
+          : `Your registration for ${event.name} is received. Submit payment proof to complete your booking.`,
+        href: `/registrations/${reference}`,
+        data: { reference, eventSlug: event.slug, registrationId: registration.id },
+      });
       if (free) {
         for (const participant of registration.participants) {
           await issueTicket(tx, { organizationId: event.organizationId, eventId: event.id, registrationId: registration.id, participantId: participant.id, ticketCategoryId: category.id });

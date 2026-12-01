@@ -11,7 +11,11 @@ export const dynamic = "force-dynamic";
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ recovery?: string; view?: string; organization?: string }> }) {
   const session = await getCurrentSession();
   if (!session || session.user.banned) redirect("/login");
+  if (!session.user.emailVerified) redirect("/login?verify=1");
 
+  const unreadNotificationCount = await prisma.notification.count({
+    where: { userId: session.user.id, readAt: null },
+  });
   const memberships = await prisma.organizationMember.findMany({
     where: { userId: session.user.id, status: "ACTIVE" },
     include: {
@@ -66,6 +70,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         name={session.user.name}
         recoveryFailed={recovery === "failed"}
         hasOrganizationAccess={memberships.length > 0}
+        unreadNotificationCount={unreadNotificationCount}
         upcomingEvents={upcomingEvents}
       />
     );
@@ -76,6 +81,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       <header className="flex items-center justify-between">
         <Link href="/" className="font-bold text-[var(--deep)]">TIKÉT</Link>
         <div className="flex items-center gap-3">
+          <Link href="/notifications" className="rounded-lg border border-[#d8ded8] px-3 py-2 text-sm font-semibold text-[var(--deep)]">
+            Notifications{unreadNotificationCount ? ` (${unreadNotificationCount})` : ""}
+          </Link>
           <Link href="/dashboard?view=participant" className="rounded-lg border border-[#d8ded8] px-3 py-2 text-sm font-semibold text-[var(--deep)]">
             My tickets
           </Link>
@@ -157,7 +165,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <article className="rounded-xl border border-dashed border-[#cfd8d0] bg-white p-5">
           <h2 className="serif text-xl text-[var(--deep)]">Need another organization?</h2>
           <p className="mt-2 text-sm text-[var(--muted)]">Submit a church or organization for platform verification.</p>
-          <Link href="/register" className="mt-4 inline-flex rounded-lg border border-[#d8ded8] px-4 py-2.5 text-sm font-semibold text-[var(--deep)]">
+          <Link href="/register?newOrganization=1" className="mt-4 inline-flex rounded-lg border border-[#d8ded8] px-4 py-2.5 text-sm font-semibold text-[var(--deep)]">
             Register an organization
           </Link>
         </article>
@@ -170,11 +178,13 @@ function ParticipantDashboard({
   name,
   recoveryFailed,
   hasOrganizationAccess,
+  unreadNotificationCount,
   upcomingEvents,
 }: {
   name: string;
   recoveryFailed: boolean;
   hasOrganizationAccess: boolean;
+  unreadNotificationCount: number;
   upcomingEvents: {
     name: string;
     slug: string;
@@ -189,6 +199,9 @@ function ParticipantDashboard({
       <header className="flex items-center justify-between">
         <Link href="/" className="font-bold text-[var(--deep)]">TIKÉT</Link>
         <div className="flex items-center gap-3">
+          <Link href="/notifications" className="rounded-lg border border-[#d8ded8] px-3 py-2 text-sm font-semibold text-[var(--deep)]">
+            Notifications{unreadNotificationCount ? ` (${unreadNotificationCount})` : ""}
+          </Link>
           {hasOrganizationAccess && (
             <Link href="/dashboard" className="rounded-lg border border-[#d8ded8] px-3 py-2 text-sm font-semibold text-[var(--deep)]">
               Organization workspaces
@@ -230,7 +243,7 @@ function ParticipantDashboard({
             <p className="mt-2 text-sm leading-6 text-[#5b6257]">
               Submit a church or organization for approval. It will be linked to this account.
             </p>
-            <Link href="/register" className="mt-4 inline-flex rounded-lg bg-[var(--forest)] px-4 py-2.5 text-sm font-semibold text-white">
+            <Link href={hasOrganizationAccess ? "/register?newOrganization=1" : "/register"} className="mt-4 inline-flex rounded-lg bg-[var(--forest)] px-4 py-2.5 text-sm font-semibold text-white">
               Start organization application →
             </Link>
           </aside>

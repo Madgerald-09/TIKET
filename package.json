@@ -10,7 +10,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/capacity.test.ts tests/csv.test.ts tests/ticket-crypto.test.ts tests/postgres-connection.test.ts tests/auth-trusted-origins.test.ts tests/organization-review-input.test.ts",
+    "test": "node --experimental-strip-types --test tests/capacity.test.ts tests/csv.test.ts tests/ticket-crypto.test.ts tests/postgres-connection.test.ts tests/auth-trusted-origins.test.ts tests/organization-review-input.test.ts tests/notification-url.test.ts tests/event-ticket-input.test.ts",
     "test:integration": "node --env-file=.env --experimental-strip-types --test tests/rls.integration.test.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1182.0",
+    "@aws-sdk/s3-request-presigner": "^3.1183.0",
     "@prisma/adapter-pg": "^7.0.0",
     "@prisma/client": "^7.0.0",
     "@vercel/blob": "^2.9.0",
@@ -32,6 +33,7 @@
     "better-auth": "^1.7.29",
     "lucide-react": "^1.16.0",
     "next": "^16.0.0",
+    "nodemailer": "^10.6.2",
     "pdf-lib": "^1.17.1",
     "pg": "^8.16.3",
     "qrcode": "^1.5.4",
@@ -43,6 +45,7 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.0",
     "@types/node": "^24.10.0",
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.15.5",
     "@types/qrcode": "^1.5.5",
     "@types/react": "^19.2.0",

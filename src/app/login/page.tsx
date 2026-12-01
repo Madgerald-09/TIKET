@@ -1,98 +1,10 @@
-"use client";
+import LoginForm from "./login-form";
 
-import Link from "next/link";
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { Eye, EyeOff } from "lucide-react";
-import { authClient } from "@/lib/auth-client";
-
-export default function LoginPage() {
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
-  const router = useRouter();
-
-  async function signIn(form: FormData) {
-    setError("");
-    setBusy(true);
-    try {
-      const result = await authClient.signIn.email({
-        email: String(form.get("email") || "").trim(),
-        password: String(form.get("password") || ""),
-      });
-      if (result.error) {
-        setError(result.error.message || "Sign in failed.");
-        return;
-      }
-      router.replace("/dashboard");
-      router.refresh();
-    } catch {
-      setError("Could not reach the sign in service. Check your connection and try again.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <main className="mx-auto flex min-h-screen max-w-lg items-center px-5 py-10">
-      <section className="w-full rounded-2xl border border-[#e6e8e2] bg-white p-7 shadow-xl sm:p-8 md:p-10">
-        <Link href="/" className="flex items-center gap-2 font-bold text-[var(--deep)]">
-          <span className="grid size-9 place-items-center rounded-xl bg-[var(--deep)] font-serif text-[var(--gold)]">T</span>
-          TIKÉT
-        </Link>
-        <p className="mt-10 text-xs font-bold tracking-[.18em] text-[var(--forest)]">TIKÉT ACCOUNT</p>
-        <h1 className="serif mt-2 text-3xl text-[var(--deep)]">Welcome back</h1>
-        <p className="mt-2 text-sm leading-6 text-[var(--muted)]">
-          Sign in to view your event tickets or open your organization workspace.
-        </p>
-
-        <form action={signIn} className="mt-7 space-y-4">
-          <label className="block text-sm font-medium text-[#4b5750]">
-            Email address
-            <input
-              name="email"
-              type="email"
-              autoComplete="email"
-              required
-              className="mt-1.5 h-11 w-full rounded-lg border border-[#dce2dc] px-3 outline-none focus:border-[var(--forest)]"
-            />
-          </label>
-
-          <label className="block text-sm font-medium text-[#4b5750]">
-            Password
-            <span className="relative mt-1.5 block">
-              <input
-                name="password"
-                type={showPassword ? "text" : "password"}
-                autoComplete="current-password"
-                required
-                className="h-11 w-full rounded-lg border border-[#dce2dc] px-3 pr-12 outline-none focus:border-[var(--forest)]"
-              />
-              <button
-                type="button"
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                aria-pressed={showPassword}
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-[#59645e] hover:bg-[#f0f3ef] focus-visible:outline-2 focus-visible:outline-[var(--forest)]"
-              >
-                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
-            </span>
-          </label>
-
-          {error && <p role="alert" className="rounded-lg bg-[#fbe8e5] p-3 text-sm text-[#a64239]">{error}</p>}
-          <button
-            disabled={busy}
-            className="w-full rounded-lg bg-[var(--forest)] px-4 py-3 font-semibold text-white disabled:opacity-60"
-          >
-            {busy ? "Signing in…" : "Sign in"}
-          </button>
-        </form>
-
-        <p className="mt-5 text-sm text-[var(--muted)]">
-          New to TIKÉT? <Link className="font-semibold text-[var(--forest)]" href="/register">Sign up</Link>
-        </p>
-      </section>
-    </main>
-  );
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ verified?: string; verify?: string }>;
+}) {
+  const { verified, verify } = await searchParams;
+  return <LoginForm emailVerified={verified === "1"} verificationRequired={verify === "1"} />;
 }

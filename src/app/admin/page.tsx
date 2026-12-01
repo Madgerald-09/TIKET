@@ -7,17 +7,19 @@ import { prisma } from "@/lib/prisma";
 export const dynamic = "force-dynamic";
 
 export default async function PlatformAdminPage() {
+  let actor: Awaited<ReturnType<typeof requireSystemAdministrator>>;
   try {
-    await requireSystemAdministrator();
+    actor = await requireSystemAdministrator();
   } catch {
     redirect("/dashboard");
   }
 
-  const [pendingOrganizations, pendingEvents, organizationCount, userCount] = await Promise.all([
+  const [pendingOrganizations, pendingEvents, organizationCount, userCount, unreadNotificationCount] = await Promise.all([
     prisma.organizationVerification.count({ where: { status: "PENDING" } }),
     prisma.eventApproval.count({ where: { status: "PENDING" } }),
     prisma.organization.count(),
     prisma.user.count(),
+    prisma.notification.count({ where: { userId: actor.id, readAt: null } }),
   ]);
 
   const sections = [
@@ -31,7 +33,12 @@ export default async function PlatformAdminPage() {
   return <main className="mx-auto min-h-screen max-w-6xl px-5 py-8 md:py-10">
     <header className="flex flex-wrap items-center justify-between gap-4">
       <Link href="/dashboard" className="font-bold text-[var(--deep)]">TIKÉT · Platform administration</Link>
-      <span className="inline-flex items-center gap-2 rounded-full bg-[#fff4d7] px-3 py-1.5 text-xs font-bold text-[#755913]"><ShieldCheck size={15}/> SUPER ADMIN</span>
+      <div className="flex items-center gap-3">
+        <Link href="/notifications" className="rounded-lg border border-[#d8ded8] px-3 py-2 text-sm font-semibold text-[var(--deep)]">
+          Notifications{unreadNotificationCount ? ` (${unreadNotificationCount})` : ""}
+        </Link>
+        <span className="inline-flex items-center gap-2 rounded-full bg-[#fff4d7] px-3 py-1.5 text-xs font-bold text-[#755913]"><ShieldCheck size={15}/> SUPER ADMIN</span>
+      </div>
     </header>
     <section className="mt-10 rounded-2xl bg-[var(--deep)] p-7 text-white md:p-10">
       <p className="text-xs font-bold tracking-[.18em] text-[var(--gold)]">PLATFORM CONTROL CENTER</p>

@@ -3,8 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
+import { getCurrentSession } from "@/lib/authorization";
 import { withDatabaseContext, withRlsTransaction } from "@/lib/prisma";
 import { consumeRateLimit } from "@/lib/rate-limit";
+import { createNotifications, notifyOrganizationStaffForRegistration } from "@/lib/notifications";
 
 const requestSchema = z.object({ reference: z.string().min(12).max(80), reason: z.string().trim().min(10).max(1000) });
 
@@ -13,6 +15,7 @@ export async function requestRefund(formData: FormData) {
   const parsed = requestSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { ok: false, message: "Explain the refund reason in 10 to 1,000 characters." };
   const { reference, reason } = parsed.data;
+  const session = await getCurrentSession();
   return withDatabaseContext({ registrationReference: reference }, async () => {
   try {
     const outcome = await withRlsTransaction(async tx => {
@@ -34,6 +37,24 @@ export async function requestRefund(formData: FormData) {
     } });
     await tx.refundHistory.create({ data: { refundId: refund.id, toStatus: "PENDING", note: "Participant submitted a refund request." } });
     await tx.auditLog.create({ data: { organizationId: registration.organizationId, action: "REFUND_REQUESTED", targetType: "Refund", targetId: refund.id } });
+    await notifyOrganizationStaffForRegistration(tx, registration.organizationId, registration.id, {
+      type: "REFUND_STATUS",
+      title: "Refund request needs review",
+      body: `A refund was requested for registration ${registration.reference}.`,
+      href: "/dashboard",
+      data: { reference: registration.reference, refundId: refund.id },
+    });
+    if (session && !session.user.banned && session.user.emailVerified && registration.contactEmail
+      && session.user.email.toLowerCase() === registration.contactEmail.toLowerCase()) {
+      await createNotifications(tx, [session.user.id], {
+        organizationId: registration.organizationId,
+        type: "REFUND_STATUS",
+        title: "Refund request submitted",
+        body: "Your refund request was sent to the organizer for review.",
+        href: `/registrations/${registration.reference}`,
+        data: { reference: registration.reference, refundId: refund.id, registrationId: registration.id },
+      });
+    }
     return "ok" as const;
   });
     if (outcome === "ok") revalidatePath(`/registrations/${reference}`);

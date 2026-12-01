@@ -7,14 +7,21 @@ TIKÉT is a multi-organization event registration and ticketing platform for Eth
 Requirements: Node.js 22.23.5 (see `.nvmrc`), npm, and Docker Compose.
 
 1. Copy `.env.example` to `.env.local` and set unique `BETTER_AUTH_SECRET`, `TICKET_QR_SECRET`, and `PRIVATE_FILE_SECRET` values plus the local database URL.
-2. Start PostgreSQL with `docker compose up -d postgres`.
-3. Install packages using `npm ci`.
-4. Generate Prisma Client and apply migrations: `npm run db:generate` then `npm run db:migrate`. Check migration state with `npm run db:status`.
-5. Seed built-in event categories with `npm run db:seed`.
-6. Promote the initial super administrator: set `SUPER_ADMIN_EMAIL` to a registered account and run `npm run admin:promote`.
-7. Start the development server with `npm run dev`.
+2. Set `GMAIL_USER` to the Gmail account used to send verification emails and `GMAIL_APP_PASSWORD` to its 16-character Google App Password. The account must have 2-Step Verification enabled. Remove spaces from the app password when setting it. Never use your regular Gmail password or commit/share the app password. Gmail may block unusual sign-ins or limit sending, so this is best-effort for a low-volume launch, not a high-volume mail service. In local development, when these variables are unset, the verification URL is printed in the server console. TIKÉT requires verified email addresses before password sign-in.
+3. Start PostgreSQL with `docker compose up -d postgres`.
+4. Install packages using `npm ci`.
+5. Generate Prisma Client and apply migrations: `npm run db:generate` then `npm run db:migrate`. Check migration state with `npm run db:status`.
+6. Seed built-in event categories with `npm run db:seed`.
+7. Promote the initial super administrator: set `SUPER_ADMIN_EMAIL` to a registered account and run `npm run admin:promote`.
+8. Start the development server with `npm run dev`.
 
 The local storage driver writes private uploads to `.local-data/private`. Production payment proofs use a private Cloudflare R2 bucket through its S3-compatible API. Never expose the bucket publicly. Keep `.env.local` and all credentials out of source control.
+
+### Event posters and terms PDF uploads
+
+Event posters (JPG, PNG, or WebP, up to 5 MB) and terms PDFs (up to 10 MB) are optional and uploaded directly to a private R2 bucket. Configure `STORAGE_DRIVER=r2` and the R2 variables above. Add a bucket CORS rule allowing `PUT` from the exact deployed website origin (for example, `https://tiket-ruby.vercel.app`) with the `Content-Type` request header. Do not enable public bucket access; published assets are served through authorized application routes. The organizer can also enter terms as text and define up to 10 ticket types, each with its own ETB price, quantity, and optional notes; event capacity is their combined quantity.
+
+Apply the `20261201212000_event_media_uploads` migration before deploying this feature.
 
 ### Migrating payment proofs to Cloudflare R2
 
@@ -28,6 +35,7 @@ After the migration completes, set `STORAGE_DRIVER=r2` and deploy. Confirm that 
 
 - Account signup/sign-in and server-side sessions.
 - Organization submission, super-admin verification decisions, and membership-based organization access.
+- In-app notifications for organization applications and reviews, event reviews, registrations, payment proofs and decisions, ticket issuance, and refund requests and outcomes. Users can read, mark individual notices read, or mark all read from `/notifications`.
 - Event creation, review snapshots, approval, and approved public event discovery.
 - Individual and group registration, category capacity checks, waitlist entry, and reference-based registration status.
 - External payment instructions, private receipt upload, manual review, and ticket issuance only after approval (free registrations issue tickets transactionally).
@@ -37,7 +45,7 @@ After the migration completes, set `STORAGE_DRIVER=r2` and deploy. Confirm that 
 
 ## Development checks
 
-Run `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build`; use `npm run db:status` to inspect the migration state. Database changes must be made in `prisma/schema.prisma` and recorded as Prisma migrations. The current automated tests cover capacity calculations, CSV encoding/formula handling, and ticket-token validation; the full end-to-end and adversarial test plan is not complete.
+Run `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build`; use `npm run db:status` to inspect the migration state. Database changes must be made in `prisma/schema.prisma` and recorded as Prisma migrations. Apply `20261201150000_notification_workflows` before deploying application code that writes the new notification types. Unit tests cover capacity calculations, CSV encoding/formula handling, ticket-token validation, notification link safety, and other focused helpers; the full end-to-end and adversarial test plan is not complete.
 
 ## Current delivery status
 
