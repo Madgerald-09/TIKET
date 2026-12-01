@@ -14,7 +14,15 @@ Requirements: Node.js 22.23.5 (see `.nvmrc`), npm, and Docker Compose.
 6. Promote the initial super administrator: set `SUPER_ADMIN_EMAIL` to a registered account and run `npm run admin:promote`.
 7. Start the development server with `npm run dev`.
 
-The local storage driver writes private uploads to `.local-data/private`. Production must configure an S3-compatible private bucket and credentials. Never expose a bucket publicly. Keep `.env.local` and all credentials out of source control.
+The local storage driver writes private uploads to `.local-data/private`. Production payment proofs use a private Cloudflare R2 bucket through its S3-compatible API. Never expose the bucket publicly. Keep `.env.local` and all credentials out of source control.
+
+### Migrating payment proofs to Cloudflare R2
+
+Create a private R2 bucket and a bucket-scoped access key. Configure `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_BUCKET_NAME` in the deployment environment. Keep `STORAGE_DRIVER=blob` until existing Vercel Blob files have been copied and verified.
+
+For the one-time backfill, run `npm run storage:migrate-r2` with the production `APP_DATABASE_URL`, `AUTH_DATABASE_URL`, `TIKET_RLS_SECRET`, `BETTER_AUTH_SECRET`, and `BETTER_AUTH_URL`; set `MIGRATION_ADMIN_USER_ID` to an existing Super Admin ID; and provide the R2 variables, `BLOB_STORE_ID`, and a temporary `BLOB_READ_WRITE_TOKEN` that can read existing private files. The script copies in batches, verifies each object's size and SHA-256 against PostgreSQL, and can be safely rerun. It does not delete the source files.
+
+After the migration completes, set `STORAGE_DRIVER=r2` and deploy. Confirm that authorized organization staff can still view payment proofs before revoking the temporary Blob token or deleting the old Blob objects. The app continues to authorize each download server-side; the R2 bucket itself must remain private.
 
 ## Implemented application flows
 

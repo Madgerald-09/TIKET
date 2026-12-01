@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { randomBytes } from "node:crypto";
+import { redirect } from "next/navigation";
 import { Prisma, type Event } from "@/generated/prisma/client";
 import { z } from "zod";
 import { requireOrganizationRole, requireSystemAdministrator } from "@/lib/authorization";
@@ -105,9 +106,15 @@ export async function decideEventApproval(formData: FormData) {
   const parsed = eventDecision.safeParse(Object.fromEntries(formData));
   if (!parsed.success) throw new Error("Invalid event review request.");
   const { approvalId, decision, reason } = parsed.data;
-  await withRlsTransaction(async tx => {
+  const reviewed = await withRlsTransaction(async tx => {
     const approval = await tx.eventApproval.findUnique({ where: { id: approvalId }, include: { event: { select: { id: true, organizationId: true, status: true, slug: true } } } });
-    if (!approval || approval.status !== "PENDING") throw new Error("This event submission is no longer pending.");
+    if (!approval || approval.status !== "PENDING") return false;
+    const reviewedAt = new Date();
+    const claimed = await tx.eventApproval.updateMany({
+      where: { id: approval.id, status: "PENDING" },
+      data: { status: decision, reason: reason || null, reviewedById: actor.id, reviewedAt },
+    });
+    if (claimed.count !== 1) return false;
     const replacingPublishedVersion = approval.event.status === "PUBLISHED";
     if (decision === "APPROVED") {
       const data = approval.snapshot as { name: string; description: string; category: string; startsAt: string; endsAt: string | null; registrationDeadline: string; location: string; capacity: number; contactInfo: string | null; terms: string | null; ticketCategories: { name: string; price: number; capacity: number }[] };
@@ -121,19 +128,22 @@ export async function decideEventApproval(formData: FormData) {
           startsAt: new Date(data.startsAt), endsAt: data.endsAt ? new Date(data.endsAt) : null,
           registrationDeadline: new Date(data.registrationDeadline), location: data.location,
           capacity: data.capacity, contactInfo: data.contactInfo, terms: data.terms,
-          approvedAt: new Date(), status: approval.event.status === "PUBLISHED" ? "PUBLISHED" : "APPROVED",
+          approvedAt: reviewedAt, status: approval.event.status === "PUBLISHED" ? "PUBLISHED" : "APPROVED",
           ticketCategories: { updateMany: { where: { active: true }, data: { active: false } }, create: data.ticketCategories.map(t => ({ name: t.name, price: t.price, capacity: t.capacity })) },
         },
       });
     } else if (approval.event.status !== "PUBLISHED") {
       await tx.event.update({ where: { id: approval.eventId }, data: { status: "REJECTED" } });
     }
-    await tx.eventApproval.update({ where: { id: approval.id }, data: { status: decision, reason: reason || null, reviewedById: actor.id, reviewedAt: new Date() } });
     await tx.auditLog.create({ data: { actorId: actor.id, organizationId: approval.event.organizationId, action: `EVENT_${decision}`, targetType: "EventApproval", targetId: approval.id, metadata: { eventId: approval.eventId, reason: reason || null, publishedEdit: replacingPublishedVersion } } });
+    return true;
   });
   revalidatePath("/admin/events");
   revalidatePath("/");
   revalidatePath("/dashboard");
+  revalidatePath("/dashboard/organizations/[slug]", "page");
+  if (!reviewed) redirect("/admin/events?notice=already-reviewed");
+  redirect("/admin/events?notice=reviewed");
 }
 
 export async function publishApprovedEvent(formData: FormData) {
@@ -148,4 +158,5 @@ export async function publishApprovedEvent(formData: FormData) {
   });
   revalidatePath("/");
   revalidatePath("/dashboard");
+  revalidatePath("/dashboard/organizations/[slug]", "page");
 }
