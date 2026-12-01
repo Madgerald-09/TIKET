@@ -1,5 +1,6 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { getCurrentSession } from "@/lib/authorization";
 import { withExplicitRlsTransaction } from "@/lib/prisma";
@@ -33,12 +34,15 @@ export async function submitOrganizationApplication(formData: FormData) {
   // Signup must never rely on a second session lookup. The transaction verifies
   // that PostgreSQL accepted the exact authenticated actor before it writes.
   const created = await withExplicitRlsTransaction({ actorId }, async tx => {
+    const organizationId = randomUUID();
     let slug = baseSlug;
     for (let suffix = 2; await tx.organization.findUnique({ where: { slug }, select: { id: true } }); suffix++) {
       slug = `${baseSlug}-${suffix}`;
     }
-    const organization = await tx.organization.create({
-      data: {
+    // create() uses INSERT ... RETURNING, which the SELECT policy hides until membership exists.
+    const inserted = await tx.organization.createMany({
+      data: [{
+        id: organizationId,
         name: input.name,
         slug,
         description: input.description,
@@ -46,22 +50,22 @@ export async function submitOrganizationApplication(formData: FormData) {
         phone: input.phone,
         address: input.address,
         status: "PENDING_VERIFICATION",
-      },
-      select: { id: true, name: true, slug: true },
+      }],
     });
-    await tx.organizationMember.create({ data: { organizationId: organization.id, userId: session.user.id, role: "CHURCH_ADMIN", status: "ACTIVE" } });
-    await tx.organizationVerification.create({ data: { organizationId: organization.id, submittedData: input, documentKeys: [] } });
+    if (inserted.count !== 1) throw new Error("Organization application insert did not create exactly one row.");
+    await tx.organizationMember.create({ data: { organizationId, userId: session.user.id, role: "CHURCH_ADMIN", status: "ACTIVE" } });
+    await tx.organizationVerification.create({ data: { organizationId, submittedData: input, documentKeys: [] } });
     await tx.auditLog.create({
       data: {
-        organizationId: organization.id,
+        organizationId,
         actorId: session.user.id,
         action: "ORGANIZATION_SUBMITTED",
         targetType: "Organization",
-        targetId: organization.id,
-        metadata: { submittedName: organization.name },
+        targetId: organizationId,
+        metadata: { submittedName: input.name },
       },
     });
-    return organization;
+    return { id: organizationId, name: input.name, slug };
   });
 
   return { ok: true as const, organization: created };

@@ -164,6 +164,47 @@ test("signed organization identity scopes events, members, receipts, refunds, re
   });
 });
 
+test("authenticated applicant can submit an organization and its verification records under RLS", async () => {
+  const client = await app.connect();
+  const organizationId = `rls_signup_org_${suffix}`;
+  const verificationId = `rls_signup_verify_${suffix}`;
+  try {
+    await client.query("BEGIN");
+    const { payload, signature } = signedContext({ actorId: ids.userA });
+    await client.query("SELECT set_config('tiket.context', $1, true), set_config('tiket.context_sig', $2, true)", [payload, signature]);
+    await deniedInTransaction(
+      client,
+      'INSERT INTO public."Organization" (id,name,slug,status,"updatedAt") VALUES ($1,$2,$3,\'PENDING_VERIFICATION\',now()) RETURNING id',
+      [`rls_signup_returning_${suffix}`, "Hidden Until Membership", `signup-returning-${suffix}`],
+      "42501",
+    );
+    await client.query(
+      'INSERT INTO public."Organization" (id,name,slug,status,phone,address,"updatedAt") VALUES ($1,$2,$3,\'PENDING_VERIFICATION\',$4,$5,now())',
+      [organizationId, "Signup Test Organization", `signup-${suffix}`, "+251900000000", "Addis Ababa"],
+    );
+    await client.query(
+      'INSERT INTO public."OrganizationMember" (id,"organizationId","userId",role,status,"updatedAt") VALUES ($1,$2,$3,\'CHURCH_ADMIN\',\'ACTIVE\',now())',
+      [`rls_signup_member_${suffix}`, organizationId, ids.userA],
+    );
+    await client.query(
+      'INSERT INTO public."OrganizationVerification" (id,"organizationId","submittedData","documentKeys") VALUES ($1,$2,$3,ARRAY[]::text[])',
+      [verificationId, organizationId, JSON.stringify({ name: "Signup Test Organization" })],
+    );
+    await client.query(
+      'INSERT INTO public."AuditLog" (id,"organizationId","actorId",action,"targetType","targetId") VALUES ($1,$2,$3,\'ORGANIZATION_SUBMITTED\',\'Organization\',$2)',
+      [`rls_signup_audit_${suffix}`, organizationId, ids.userA],
+    );
+    assert.equal((await client.query('SELECT id FROM public."Organization" WHERE id = $1', [organizationId])).rows[0]?.id, organizationId);
+    assert.equal((await client.query('SELECT id FROM public."OrganizationVerification" WHERE id = $1', [verificationId])).rows[0]?.id, verificationId);
+    await client.query("ROLLBACK");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+});
+
 test("participant reference capability can read its own registration and financial/ticket records only", async () => {
   await inAppContext({ registrationReference: referenceA }, async client => {
     assert.deepEqual(await rows(client, "Registration"), [ids.registrationA]);
