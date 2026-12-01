@@ -20,7 +20,7 @@ export async function recoverRegistration(formData: FormData) {
   if (!session || session.user.banned) redirect("/login");
 
   const parsed = recoverySchema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) redirect("/dashboard?recovery=failed");
+  if (!parsed.success) redirect("/dashboard?view=participant&recovery=failed");
   const { reference, phone } = parsed.data;
 
   const matches = await withDatabaseContext({ registrationReference: reference }, async () => {
@@ -34,6 +34,6 @@ export async function recoverRegistration(formData: FormData) {
     return registration !== null && normalizePhone(registration.contactPhone) === normalizePhone(phone);
   });
 
-  if (!matches) redirect("/dashboard?recovery=failed");
+  if (!matches) redirect("/dashboard?view=participant&recovery=failed");
   redirect(`/registrations/${encodeURIComponent(reference)}`);
 }

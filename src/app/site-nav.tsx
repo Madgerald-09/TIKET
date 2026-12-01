@@ -53,7 +53,7 @@ export default function SiteNav({ isAmharic }: { isAmharic: boolean }) {
           href="/register"
           className="rounded-lg bg-[var(--forest)] px-4 py-2.5 text-sm font-semibold text-white"
         >
-          Organize an event
+          Sign up
         </Link>
       </div>
 
@@ -171,7 +171,7 @@ export default function SiteNav({ isAmharic }: { isAmharic: boolean }) {
                 onClick={closeMenu}
                 className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[var(--gold)] px-3 text-sm font-bold text-[var(--deep)] shadow-sm transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--forest)]"
               >
-                {isAmharic ? "ዝግጅት ያዘጋጁ" : "Organize an event"}
+                {isAmharic ? "ይመዝገቡ" : "Sign up"}
                 <ArrowUpRight size={17} />
               </Link>
             </div>

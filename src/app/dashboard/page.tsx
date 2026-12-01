@@ -7,7 +7,7 @@ import { recoverRegistration } from "./actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ recovery?: string }> }) {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ recovery?: string; view?: string }> }) {
   const session = await getCurrentSession();
   if (!session || session.user.banned) redirect("/login");
 
@@ -16,17 +16,28 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     include: { organization: { select: { id: true, name: true, slug: true, status: true } } },
     orderBy: { createdAt: "asc" },
   });
+  const { recovery, view } = await searchParams;
 
-  if (memberships.length === 0) {
-    const { recovery } = await searchParams;
-    return <ParticipantDashboard name={session.user.name} recoveryFailed={recovery === "failed"} />;
+  if (memberships.length === 0 || view === "participant") {
+    return (
+      <ParticipantDashboard
+        name={session.user.name}
+        recoveryFailed={recovery === "failed"}
+        hasOrganizationAccess={memberships.length > 0}
+      />
+    );
   }
 
   return (
     <main className="mx-auto min-h-screen max-w-5xl px-5 py-10">
       <header className="flex items-center justify-between">
         <Link href="/" className="font-bold text-[var(--deep)]">TIKÉT</Link>
-        <SignOutButton />
+        <div className="flex items-center gap-3">
+          <Link href="/dashboard?view=participant" className="rounded-lg border border-[#d8ded8] px-3 py-2 text-sm font-semibold text-[var(--deep)]">
+            My tickets
+          </Link>
+          <SignOutButton />
+        </div>
       </header>
       <p className="mt-12 text-xs font-bold tracking-[.18em] text-[var(--forest)]">ORGANIZATION WORKSPACES</p>
       <h1 className="serif mt-2 text-4xl text-[var(--deep)]">Welcome, {session.user.name}</h1>
@@ -64,12 +75,27 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   );
 }
 
-function ParticipantDashboard({ name, recoveryFailed }: { name: string; recoveryFailed: boolean }) {
+function ParticipantDashboard({
+  name,
+  recoveryFailed,
+  hasOrganizationAccess,
+}: {
+  name: string;
+  recoveryFailed: boolean;
+  hasOrganizationAccess: boolean;
+}) {
   return (
     <main className="mx-auto min-h-screen max-w-5xl px-5 py-10">
       <header className="flex items-center justify-between">
         <Link href="/" className="font-bold text-[var(--deep)]">TIKÉT</Link>
-        <SignOutButton />
+        <div className="flex items-center gap-3">
+          {hasOrganizationAccess && (
+            <Link href="/dashboard" className="rounded-lg border border-[#d8ded8] px-3 py-2 text-sm font-semibold text-[var(--deep)]">
+              Organization workspaces
+            </Link>
+          )}
+          <SignOutButton />
+        </div>
       </header>
       <p className="mt-12 text-xs font-bold tracking-[.18em] text-[var(--forest)]">PARTICIPANT DASHBOARD</p>
       <h1 className="serif mt-2 text-4xl text-[var(--deep)]">Welcome, {name}</h1>
