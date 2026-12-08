@@ -33,7 +33,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   return <>
     <header className="sticky top-0 z-20 border-b border-[#edf0eb] bg-white shadow-[0_1px_14px_rgba(7,61,54,0.06)]">
       <div className="mx-auto flex h-[72px] max-w-7xl items-center gap-8 px-5">
-        <Link href="/" className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-[var(--deep)]"><span className="grid size-9 place-items-center rounded-xl bg-[var(--deep)] font-serif text-xl text-[var(--gold)]">T</span>TIKÉT</Link>
+        <Link href="/" className="flex max-w-[58%] items-center gap-2.5 font-bold leading-[1.25] text-[var(--deep)] sm:max-w-[48%] lg:max-w-[38rem]">
+          <Image src="/church-logo.png" alt="" width={48} height={48} className="size-11 shrink-0 rounded-full" />
+          <span className="line-clamp-2 text-sm sm:text-base lg:text-lg">የደብረ ምጥማቅ ቅዱስ ፊልጶስ ካትድራል ክብረ ሃይማኖት ሰንበት ትምህርት ቤት</span>
+        </Link>
         <nav className="hidden items-center gap-7 text-sm text-[#59645e] sm:flex"><a href="#events">{isAmharic ? "ክስተቶች" : "Discover events"}</a><a href="#about">{isAmharic ? "ስለ እኛ" : "About"}</a><Link href="/contact">{isAmharic ? "አግኙን" : "Contact"}</Link><Link href={`/?lang=${isAmharic ? "en" : "am"}`}>{isAmharic ? "English" : "አማርኛ"}</Link></nav><SiteNav isAmharic={isAmharic} />
       </div>
     </header>
@@ -55,6 +58,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </section>
       <section id="about" className="mb-12 grid gap-5 rounded-xl bg-[#f0eee5] p-6 md:grid-cols-3 md:p-8">{[[ShieldCheck,"Trusted payment review","Receipts are reviewed manually by an authorized organizer."],[CalendarDays,"Simple registration","Find a gathering and reserve a place for each attendee."],[TicketCheck,"One ticket, easy entry","Approved tickets include an individual QR code."]].map(([Icon,title,description])=>{const I=Icon as typeof ShieldCheck;return <div key={String(title)} className="flex gap-3"><span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white text-[var(--forest)]"><I size={20}/></span><div><b className="text-sm text-[var(--deep)]">{String(title)}</b><p className="mt-1 text-xs text-[var(--muted)]">{String(description)}</p></div></div>})}</section>
     </main>
-    <footer className="bg-[#062f2c] py-8 text-white"><div className="mx-auto flex max-w-7xl flex-col justify-between gap-3 px-5 text-sm sm:flex-row"><span className="font-bold">TIKÉT · Your Journey. Your Event. Your Ticket.</span><div className="flex gap-5 text-[#d5e2dc]"><Link href="/#about">About</Link><Link href="/contact">Contact</Link><span>Ethiopian heritage × modern technology</span></div></div></footer>
+    <footer className="bg-[#062f2c] py-8 text-white"><div className="mx-auto flex max-w-7xl flex-col justify-between gap-3 px-5 text-sm sm:flex-row"><span className="flex items-center gap-2 font-bold"><Image src="/church-logo.png" alt="" width={36} height={36} className="size-9 rounded-full"/>የደብረ ምጥማቅ ቅዱስ ፊልጶስ ካትድራል ክብረ ሃይማኖት ሰንበት ትምህርት ቤት</span><div className="flex gap-5 text-[#d5e2dc]"><Link href="/#about">About</Link><Link href="/contact">Contact</Link><span>Ethiopian heritage × modern technology</span></div></div></footer>
   </>;
 }

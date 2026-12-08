@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { AuthorizationError, requireOrganizationRole } from "@/lib/authorization";
+import { organizationIdInput } from "@/lib/organization-id";
 import { createEventAssetUploadUrl, EventAssetError } from "@/lib/storage";
 
 export const runtime = "nodejs";
 
 const uploadRequest = z.object({
-  organizationId: z.cuid(),
+  organizationId: organizationIdInput,
   kind: z.enum(["poster", "terms"]),
   contentType: z.string().min(1).max(100),
   sizeBytes: z.number().int().positive(),

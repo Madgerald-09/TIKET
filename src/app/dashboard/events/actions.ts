@@ -7,6 +7,7 @@ import { Prisma, type Event } from "@/generated/prisma/client";
 import { z } from "zod";
 import { requireOrganizationRole, requireSystemAdministrator } from "@/lib/authorization";
 import { eventTicketTypesInput } from "@/lib/event-ticket-input";
+import { organizationIdInput } from "@/lib/organization-id";
 import { prisma, withRlsTransaction } from "@/lib/prisma";
 import { createNotifications, notifyPlatformAdministrators } from "@/lib/notifications";
 import {
@@ -41,7 +42,7 @@ const eventFieldLabels: Record<string, string> = {
 
 const eventInput = z.object({
   eventId: z.string().cuid().optional().or(z.literal("")),
-  organizationId: z.cuid(),
+  organizationId: organizationIdInput,
   name: z.string().trim().min(4).max(140),
   description: z.string().trim().min(20).max(10000),
   category: z.enum(["Church Trips","Conferences","Youth Events","Retreats","Religious Celebrations","Seminars","Workshops","Community Events"]),

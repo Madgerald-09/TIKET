@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getCurrentSession } from "@/lib/authorization";
+import { organizationIdInput } from "@/lib/organization-id";
 import { withExplicitRlsTransaction } from "@/lib/prisma";
 import { createNotifications, notifyPlatformAdministrators } from "@/lib/notifications";
 
@@ -17,7 +18,7 @@ const organizationApplication = z.object({
 });
 
 const organizationResponse = organizationApplication.extend({
-  organizationId: z.union([z.cuid(), z.uuid()]),
+  organizationId: organizationIdInput,
 });
 
 function slugify(value: string) {

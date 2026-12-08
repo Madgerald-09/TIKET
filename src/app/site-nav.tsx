@@ -83,7 +83,7 @@ export default function SiteNav({ isAmharic }: { isAmharic: boolean }) {
             <div className="flex items-center justify-between gap-3 px-1 pb-3">
               <div>
                 <p className="text-[10px] font-bold tracking-[.18em] text-[var(--forest)]">
-                  TIKÉT · EVENTS
+                  የደብረ ምጥማቅ ቅዱስ ፊልጶስ ካትድራል ክብረ ሃይማኖት ሰንበት ትምህርት ቤት
                 </p>
                 <h2 className="serif mt-1 text-xl text-[var(--deep)]">
                   {isAmharic ? "የሚቀጥለውን ጉባኤ ያግኙ" : "Where would you like to go?"}

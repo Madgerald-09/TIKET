@@ -1,7 +1,8 @@
 import { z } from "zod";
+import { organizationIdInput } from "../../../lib/organization-id.ts";
 
 export const organizationReviewInput = z.object({
-  organizationId: z.union([z.cuid(), z.uuid()]),
+  organizationId: organizationIdInput,
   verificationId: z.cuid(),
   submittedAt: z.coerce.date(),
   decision: z.enum(["APPROVED", "REJECTED", "MORE_INFO_REQUESTED"]),

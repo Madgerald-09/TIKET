@@ -6,10 +6,11 @@ import { z } from "zod";
 import { requireOrganizationRole } from "@/lib/authorization";
 import { withRlsTransaction } from "@/lib/prisma";
 import { authPrisma } from "@/lib/auth-prisma";
+import { organizationIdInput } from "@/lib/organization-id";
 
-const profileSchema = z.object({ organizationId: z.cuid(), name: z.string().trim().min(3).max(120), description: z.string().trim().max(2000), email: z.email().optional().or(z.literal("")), phone: z.string().trim().min(7).max(32), website: z.string().url().optional().or(z.literal("")), address: z.string().trim().min(3).max(240) });
-const memberSchema = z.object({ organizationId: z.cuid(), email: z.email(), role: z.enum(["CHURCH_ADMIN", "PAYMENT_VERIFIER", "ENTRANCE_STAFF"]) });
-const methodSchema = z.object({ organizationId: z.cuid(), methodId: z.cuid().optional().or(z.literal("")), name: z.string().trim().min(2).max(100), accountHolder: z.string().trim().max(160).optional(), accountNumber: z.string().trim().max(160).optional(), externalUrl: z.string().url().optional().or(z.literal("")), instructions: z.string().trim().min(10).max(2000), active: z.enum(["true", "false"]).default("true") });
+const profileSchema = z.object({ organizationId: organizationIdInput, name: z.string().trim().min(3).max(120), description: z.string().trim().max(2000), email: z.email().optional().or(z.literal("")), phone: z.string().trim().min(7).max(32), website: z.string().url().optional().or(z.literal("")), address: z.string().trim().min(3).max(240) });
+const memberSchema = z.object({ organizationId: organizationIdInput, email: z.email(), role: z.enum(["CHURCH_ADMIN", "PAYMENT_VERIFIER", "ENTRANCE_STAFF"]) });
+const methodSchema = z.object({ organizationId: organizationIdInput, methodId: z.cuid().optional().or(z.literal("")), name: z.string().trim().min(2).max(100), accountHolder: z.string().trim().max(160).optional(), accountNumber: z.string().trim().max(160).optional(), externalUrl: z.string().url().optional().or(z.literal("")), instructions: z.string().trim().min(10).max(2000), active: z.enum(["true", "false"]).default("true") });
 
 export async function updateOrganizationProfile(formData: FormData) {
   const input = profileSchema.parse(Object.fromEntries(formData));
@@ -32,7 +33,7 @@ export async function assignOrganizationStaff(formData: FormData) {
 }
 
 export async function removeOrganizationStaff(formData: FormData) {
-  const input = z.object({ organizationId: z.cuid(), userId: z.cuid() }).parse(Object.fromEntries(formData));
+  const input = z.object({ organizationId: organizationIdInput, userId: z.cuid() }).parse(Object.fromEntries(formData));
   const scope = await requireOrganizationRole(input.organizationId, ["CHURCH_ADMIN"]);
   await withRlsTransaction(tx => tx.organizationMember.updateMany({ where: { organizationId: input.organizationId, userId: input.userId }, data: { status: "SUSPENDED" } }).then(() => undefined));
   revalidatePath(`/dashboard/organizations/${scope.organization.slug}/settings`);
@@ -47,7 +48,7 @@ export async function savePaymentMethod(formData: FormData) {
 }
 
 export async function deletePaymentMethod(formData: FormData) {
-  const input = z.object({ organizationId: z.cuid(), methodId: z.cuid() }).parse(Object.fromEntries(formData));
+  const input = z.object({ organizationId: organizationIdInput, methodId: z.cuid() }).parse(Object.fromEntries(formData));
   const scope = await requireOrganizationRole(input.organizationId, ["CHURCH_ADMIN"]);
   try { await withRlsTransaction(tx => tx.paymentMethod.delete({ where: { id: input.methodId } }).then(() => undefined)); } catch (error) { if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003")) throw error; await withRlsTransaction(tx => tx.paymentMethod.update({ where: { id: input.methodId }, data: { active: false } }).then(() => undefined)); }
   revalidatePath(`/dashboard/organizations/${scope.organization.slug}/settings`);
