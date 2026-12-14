@@ -4,7 +4,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
 import { getCurrentSession } from "@/lib/authorization";
 import { redirect } from "next/navigation";
-import { withDatabaseContext, withRlsTransaction } from "@/lib/prisma";
+import { withDatabaseContext, withExplicitRlsTransaction, withRlsTransaction } from "@/lib/prisma";
 import { issueTicket } from "@/lib/tickets";
 import { canReserveCapacity } from "@/lib/capacity";
 import { randomBytes } from "node:crypto";
@@ -43,7 +43,7 @@ export async function submitEventRegistration(formData: FormData) {
   const ownerUserId = session.user.id;
 
   try {
-    const result = await withDatabaseContext({ actorId: ownerUserId, idempotencyKey: input.idempotencyKey }, () => withRlsTransaction(async tx => {
+    const result = await withExplicitRlsTransaction({ actorId: ownerUserId, idempotencyKey: input.idempotencyKey }, async tx => {
       const event = await tx.event.findFirst({
         where: { slug: input.eventSlug, status: "PUBLISHED", organizationId: PLATFORM_ORGANIZATION_ID, archivedAt: null },
       });
@@ -128,7 +128,7 @@ export async function submitEventRegistration(formData: FormData) {
         }
       }
       return { reference, status: registration.status, free };
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 15000 }));
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 15000 });
 
     if ("soldOut" in result) return { ok: false as const, soldOut: true as const, message: "This ticket category is sold out. You can join the waitlist." };
     return { ok: true as const, ...result };
