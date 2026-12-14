@@ -1,64 +1,101 @@
 "use server";
 
+import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
-import { requireSystemAdministrator } from "@/lib/authorization";
-import { prisma, withRlsTransaction } from "@/lib/prisma";
+import { requireOrganizationRole, requireSystemAdministrator } from "@/lib/authorization";
+import { prisma, withExplicitRlsTransaction } from "@/lib/prisma";
 import { issueTicket } from "@/lib/tickets";
 import { notifyRegistrationContact } from "@/lib/notifications";
 import { PLATFORM_ORGANIZATION_ID } from "@/lib/platform";
 
-const decisionSchema=z.object({paymentId:z.cuid(),decision:z.enum(["APPROVED","REJECTED","MORE_INFO_REQUESTED"]),note:z.string().trim().max(1000).optional()});
+const decisionSchema = z.object({
+  paymentId: z.cuid(),
+  decision: z.enum(["APPROVED", "REJECTED", "MORE_INFO_REQUESTED"]),
+  note: z.string().trim().max(1000).optional(),
+  scope: z.enum(["platform", "organization"]).default("organization"),
+});
 
-export async function decidePayment(formData:FormData){
-  const parsed=decisionSchema.safeParse(Object.fromEntries(formData));
-  if(!parsed.success)throw new Error("Invalid payment decision.");
-  const {paymentId,decision,note}=parsed.data;
-  if(decision==="REJECTED"&&!note)throw new Error("A rejection reason is required.");
-  const payment=await prisma.payment.findUnique({where:{id:paymentId},select:{organizationId:true,registrationId:true}});
-  if(!payment)throw new Error("Payment not found.");
-  if(payment.organizationId!==PLATFORM_ORGANIZATION_ID)throw new Error("Payment not found.");
-  const scope=await requireSystemAdministrator();
+type ReviewResult = "approved" | "rejected" | "more-info" | "already-reviewed" | "amount-mismatch" | "note-required" | "concurrent" | "failed" | "not-found";
 
-  await withRlsTransaction(async tx=>{
-    await tx.$queryRaw`SELECT "id" FROM "Registration" WHERE "id" = ${payment.registrationId} FOR UPDATE`;
-    const current=await tx.payment.findUnique({where:{id:paymentId},include:{registration:{include:{participants:true}}}});
-    if(!current||current.status!=="PENDING")throw new Error("This payment is no longer awaiting review.");
-    if(Number(current.amount)!==Number(current.registration.expectedAmount))throw new Error("Payment amount does not match the registration total.");
-    if(decision==="MORE_INFO_REQUESTED"&&!note)throw new Error("Add a note describing the information required.");
-    const nextRegistrationStatus=decision==="APPROVED"?"APPROVED":decision==="REJECTED"?"REJECTED":"PAYMENT_PENDING";
-    await tx.payment.update({where:{id:paymentId},data:{status:decision,verifierId:scope.id,verificationNote:note||null,reviewedAt:new Date()}});
-    await tx.paymentVerificationDecision.create({data:{paymentId,actorId:scope.id,decision,note:note||null}});
-    await tx.registration.update({where:{id:current.registrationId},data:{status:nextRegistrationStatus,reservationExpiresAt:null}});
-    if(decision==="APPROVED"){
-      for(const participant of current.registration.participants){
-        await issueTicket(tx,{organizationId:current.organizationId,eventId:current.registration.eventId,registrationId:current.registrationId,participantId:participant.id,ticketCategoryId:participant.ticketCategoryId});
+export async function decidePayment(formData: FormData): Promise<never> {
+  const parsed = decisionSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) redirect("/admin/payments?result=failed");
+  const { paymentId, decision, note, scope: reviewScope } = parsed.data;
+
+  const payment = await prisma.payment.findUnique({ where: { id: paymentId }, select: { organizationId: true, registrationId: true } });
+  if (!payment) redirect("/admin/payments?result=not-found");
+
+  let actorId: string;
+  let returnPath: string;
+  if (reviewScope === "platform") {
+    const actor = await requireSystemAdministrator();
+    if (payment.organizationId !== PLATFORM_ORGANIZATION_ID) redirect("/admin/payments?result=not-found");
+    actorId = actor.id;
+    returnPath = "/admin/payments";
+  } else {
+    const access = await requireOrganizationRole(payment.organizationId, ["CHURCH_ADMIN", "PAYMENT_VERIFIER"]);
+    actorId = access.userId;
+    returnPath = `/dashboard/organizations/${encodeURIComponent(access.organization.slug)}/payments`;
+  }
+
+  let result: ReviewResult;
+  try {
+    result = await withExplicitRlsTransaction({ actorId }, async tx => {
+      await tx.$queryRaw`SELECT "id" FROM "Registration" WHERE "id" = ${payment.registrationId} FOR UPDATE`;
+      const current = await tx.payment.findUnique({ where: { id: paymentId }, include: { registration: { include: { participants: true } } } });
+      if (!current || current.status !== "PENDING") return "already-reviewed";
+      if (Number(current.amount) !== Number(current.registration.expectedAmount)) return "amount-mismatch";
+      if ((decision === "REJECTED" || decision === "MORE_INFO_REQUESTED") && !note) return "note-required";
+
+      const nextRegistrationStatus = decision === "APPROVED" ? "APPROVED" : decision === "REJECTED" ? "REJECTED" : "PAYMENT_PENDING";
+      await tx.payment.update({ where: { id: paymentId }, data: { status: decision, verifierId: actorId, verificationNote: note || null, reviewedAt: new Date() } });
+      await tx.paymentVerificationDecision.create({ data: { paymentId, actorId, decision, note: note || null } });
+      await tx.registration.update({ where: { id: current.registrationId }, data: { status: nextRegistrationStatus, reservationExpiresAt: null } });
+
+      if (decision === "APPROVED") {
+        for (const participant of current.registration.participants) {
+          await issueTicket(tx, { organizationId: current.organizationId, eventId: current.registration.eventId, registrationId: current.registrationId, participantId: participant.id, ticketCategoryId: participant.ticketCategoryId });
+        }
       }
-    }
-    await tx.auditLog.create({data:{actorId:scope.id,organizationId:current.organizationId,action:`PAYMENT_${decision}`,targetType:"Payment",targetId:paymentId,metadata:{registrationId:current.registrationId,amount:Number(current.amount),note:note||null}}});
-    const notificationType = decision === "APPROVED" ? "PAYMENT_APPROVED" : decision === "REJECTED" ? "PAYMENT_REJECTED" : "MORE_INFO";
-    await notifyRegistrationContact(tx, current.organizationId, current.registrationId, current.registration.contactEmail, {
-      type: notificationType,
-      title: decision === "APPROVED" ? "Payment approved" : decision === "REJECTED" ? "Payment rejected" : "More payment information needed",
-      body: decision === "APPROVED"
-        ? "Your payment was approved and your tickets are ready."
-        : decision === "REJECTED"
-          ? `Your payment was rejected${note ? `: ${note}` : "."}`
-          : `A TIKÉT administrator needs more information about your payment: ${note}`,
-      href: `/registrations/${current.registration.reference}`,
-      data: { reference: current.registration.reference, paymentId },
-    });
-    if (decision === "APPROVED") {
+
+      await tx.auditLog.create({ data: { actorId, organizationId: current.organizationId, action: `PAYMENT_${decision}`, targetType: "Payment", targetId: paymentId, metadata: { registrationId: current.registrationId, amount: Number(current.amount), note: note || null } } });
+      const notificationType = decision === "APPROVED" ? "PAYMENT_APPROVED" : decision === "REJECTED" ? "PAYMENT_REJECTED" : "MORE_INFO";
       await notifyRegistrationContact(tx, current.organizationId, current.registrationId, current.registration.contactEmail, {
-        type: "TICKET",
-        title: "Your tickets are ready",
-        body: `Tickets for registration ${current.registration.reference} have been issued.`,
+        type: notificationType,
+        title: decision === "APPROVED" ? "Payment approved" : decision === "REJECTED" ? "Payment rejected" : "More payment information needed",
+        body: decision === "APPROVED"
+          ? "Your payment was approved and your tickets are ready."
+          : decision === "REJECTED"
+            ? `Your payment was rejected: ${note}`
+            : `A TIKÉT administrator needs more information about your payment: ${note}`,
         href: `/registrations/${current.registration.reference}`,
-        data: { reference: current.registration.reference },
+        data: { reference: current.registration.reference, paymentId },
       });
+      if (decision === "APPROVED") {
+        await notifyRegistrationContact(tx, current.organizationId, current.registrationId, current.registration.contactEmail, {
+          type: "TICKET",
+          title: "Your tickets are ready",
+          body: `Tickets for registration ${current.registration.reference} have been issued.`,
+          href: `/registrations/${current.registration.reference}`,
+          data: { reference: current.registration.reference },
+        });
+      }
+      return decision === "APPROVED" ? "approved" : decision === "REJECTED" ? "rejected" : "more-info";
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") result = "concurrent";
+    else {
+      console.error("Payment review transaction failed", error instanceof Error ? error.name : "Unknown error");
+      result = "failed";
     }
-  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
-  revalidatePath(`/admin/payments`);
-  revalidatePath(`/registrations`);
+  }
+
+  revalidatePath(returnPath);
+  revalidatePath("/admin");
+  revalidatePath("/admin/payments");
+  revalidatePath("/dashboard/organizations");
+  const query = new URLSearchParams({ result });
+  redirect(`${returnPath}?${query.toString()}`);
 }
