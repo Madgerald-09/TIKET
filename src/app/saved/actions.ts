@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getCurrentSession } from "@/lib/authorization";
 import { withRlsTransaction } from "@/lib/prisma";
+import { PLATFORM_ORGANIZATION_ID } from "@/lib/platform";
 
 export async function toggleSavedActivity(eventId: string) {
   const parsed = z.cuid().safeParse(eventId);
@@ -12,7 +13,7 @@ export async function toggleSavedActivity(eventId: string) {
   if (!session || session.user.banned) redirect("/login");
   if (!session.user.emailVerified) redirect("/login?verify=1");
   const saved = await withRlsTransaction(async tx => {
-    const event = await tx.event.findFirst({ where: { id: parsed.data, status: "PUBLISHED", organization: { status: "VERIFIED" } }, select: { id: true } });
+    const event = await tx.event.findFirst({ where: { id: parsed.data, status: "PUBLISHED", organizationId: PLATFORM_ORGANIZATION_ID, archivedAt: null }, select: { id: true } });
     if (!event) return null;
     const current = await tx.savedActivity.findUnique({ where: { userId_eventId: { userId: session.user.id, eventId: event.id } }, select: { id: true } });
     if (current) {

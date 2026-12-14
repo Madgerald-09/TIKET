@@ -42,6 +42,10 @@ enum EventStatus {
   PUBLISHED
   CANCELLED
 }
+enum EventPaymentMode {
+  FREE
+  PAID
+}
 enum RegistrationStatus {
   AWAITING_PAYMENT
   PAYMENT_PENDING
@@ -121,6 +125,7 @@ model User {
   emailVerified Boolean    @default(false)
   image         String?
   phone         String?
+  preferredLanguage String? @db.VarChar(2)
   systemRole    SystemRole @default(USER)
   banned        Boolean    @default(false)
   banReason     String?
@@ -295,7 +300,15 @@ model Event {
   startsAt            DateTime
   endsAt              DateTime?
   location             String
+  venue                String?
+  city                 String?
+  address              String?
+  registrationOpensAt  DateTime?
   registrationDeadline DateTime
+  maxTicketsPerUser    Int         @default(10)
+  paymentMode          EventPaymentMode @default(PAID)
+  currency             String      @default("ETB")
+  archivedAt           DateTime?
   capacity             Int
   contactInfo          String?
   terms                String?
@@ -309,6 +322,7 @@ model Event {
   organization         Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   category             EventCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   ticketCategories     TicketCategory[]
+  paymentMethods       PaymentMethod[]
   registrations        Registration[]
   savedBy              SavedActivity[]
   approvals            EventApproval[]
@@ -364,6 +378,8 @@ model Registration {
   userId         String?
   organizationId String
   eventId        String
+  paymentMethodId String?
+  paymentDestinationSnapshot Json?
   reference      String             @unique
   contactName    String
   contactPhone   String
@@ -377,6 +393,7 @@ model Registration {
   organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   user           User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
   event          Event              @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  paymentMethod  PaymentMethod?     @relation(fields: [paymentMethodId], references: [id], onDelete: SetNull)
   participants   RegistrationParticipant[]
   payments       Payment[]
   tickets        Ticket[]
@@ -435,20 +452,25 @@ model RegistrationParticipant {
 model PaymentMethod {
   id               String   @id @default(cuid())
   organizationId   String
+  eventId          String?
   name             String
   accountHolder    String?
   accountNumber    String?
   externalUrl      String?
   instructions     String
+  currency         String   @default("ETB")
   logoKey          String?
   qrImageKey       String?
   active           Boolean  @default(true)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
   organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  event            Event?   @relation(fields: [eventId], references: [id], onDelete: SetNull)
   payments         Payment[]
-  @@unique([organizationId, name])
+  registrations    Registration[]
+  @@unique([eventId, name])
   @@index([organizationId, active])
+  @@index([eventId, active])
 }
 
 model Payment {
@@ -463,6 +485,7 @@ model Payment {
   transactionReference String?
   paidAt                DateTime?
   notes                 String?
+  destinationSnapshot   Json?
   status                PaymentStatus @default(PENDING)
   verifierId            String?
   verificationNote      String?

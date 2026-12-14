@@ -3,10 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
-import { requireOrganizationRole } from "@/lib/authorization";
+import { requireSystemAdministrator } from "@/lib/authorization";
 import { prisma, withRlsTransaction } from "@/lib/prisma";
 import { issueTicket } from "@/lib/tickets";
 import { notifyRegistrationContact } from "@/lib/notifications";
+import { PLATFORM_ORGANIZATION_ID } from "@/lib/platform";
 
 const decisionSchema=z.object({paymentId:z.cuid(),decision:z.enum(["APPROVED","REJECTED","MORE_INFO_REQUESTED"]),note:z.string().trim().max(1000).optional()});
 
@@ -17,7 +18,8 @@ export async function decidePayment(formData:FormData){
   if(decision==="REJECTED"&&!note)throw new Error("A rejection reason is required.");
   const payment=await prisma.payment.findUnique({where:{id:paymentId},select:{organizationId:true,registrationId:true}});
   if(!payment)throw new Error("Payment not found.");
-  const scope=await requireOrganizationRole(payment.organizationId,["CHURCH_ADMIN","PAYMENT_VERIFIER"]);
+  if(payment.organizationId!==PLATFORM_ORGANIZATION_ID)throw new Error("Payment not found.");
+  const scope=await requireSystemAdministrator();
 
   await withRlsTransaction(async tx=>{
     await tx.$queryRaw`SELECT "id" FROM "Registration" WHERE "id" = ${payment.registrationId} FOR UPDATE`;
@@ -26,15 +28,15 @@ export async function decidePayment(formData:FormData){
     if(Number(current.amount)!==Number(current.registration.expectedAmount))throw new Error("Payment amount does not match the registration total.");
     if(decision==="MORE_INFO_REQUESTED"&&!note)throw new Error("Add a note describing the information required.");
     const nextRegistrationStatus=decision==="APPROVED"?"APPROVED":decision==="REJECTED"?"REJECTED":"PAYMENT_PENDING";
-    await tx.payment.update({where:{id:paymentId},data:{status:decision,verifierId:scope.userId,verificationNote:note||null,reviewedAt:new Date()}});
-    await tx.paymentVerificationDecision.create({data:{paymentId,actorId:scope.userId,decision,note:note||null}});
+    await tx.payment.update({where:{id:paymentId},data:{status:decision,verifierId:scope.id,verificationNote:note||null,reviewedAt:new Date()}});
+    await tx.paymentVerificationDecision.create({data:{paymentId,actorId:scope.id,decision,note:note||null}});
     await tx.registration.update({where:{id:current.registrationId},data:{status:nextRegistrationStatus,reservationExpiresAt:null}});
     if(decision==="APPROVED"){
       for(const participant of current.registration.participants){
         await issueTicket(tx,{organizationId:current.organizationId,eventId:current.registration.eventId,registrationId:current.registrationId,participantId:participant.id,ticketCategoryId:participant.ticketCategoryId});
       }
     }
-    await tx.auditLog.create({data:{actorId:scope.userId,organizationId:current.organizationId,action:`PAYMENT_${decision}`,targetType:"Payment",targetId:paymentId,metadata:{registrationId:current.registrationId,amount:Number(current.amount),note:note||null}}});
+    await tx.auditLog.create({data:{actorId:scope.id,organizationId:current.organizationId,action:`PAYMENT_${decision}`,targetType:"Payment",targetId:paymentId,metadata:{registrationId:current.registrationId,amount:Number(current.amount),note:note||null}}});
     const notificationType = decision === "APPROVED" ? "PAYMENT_APPROVED" : decision === "REJECTED" ? "PAYMENT_REJECTED" : "MORE_INFO";
     await notifyRegistrationContact(tx, current.organizationId, current.registrationId, current.registration.contactEmail, {
       type: notificationType,
@@ -43,7 +45,7 @@ export async function decidePayment(formData:FormData){
         ? "Your payment was approved and your tickets are ready."
         : decision === "REJECTED"
           ? `Your payment was rejected${note ? `: ${note}` : "."}`
-          : `The organizer needs more information about your payment: ${note}`,
+          : `A TIKÉT administrator needs more information about your payment: ${note}`,
       href: `/registrations/${current.registration.reference}`,
       data: { reference: current.registration.reference, paymentId },
     });
@@ -57,6 +59,6 @@ export async function decidePayment(formData:FormData){
       });
     }
   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
-  revalidatePath(`/dashboard/organizations`);
+  revalidatePath(`/admin/payments`);
   revalidatePath(`/registrations`);
 }

@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import LanguageSelector from "./language-selector";
 
 export default function SiteNav({ isAmharic }: { isAmharic: boolean }) {
   const [open, setOpen] = useState(false);
@@ -139,22 +140,7 @@ export default function SiteNav({ isAmharic }: { isAmharic: boolean }) {
                 <ChevronRight size={17} className="shrink-0 text-[#9ba69e] transition group-hover:translate-x-0.5" />
               </Link>
 
-              <Link
-                href={`/?lang=${isAmharic ? "en" : "am"}`}
-                onClick={closeMenu}
-                className={linkClass}
-              >
-                <span className={iconClass}><Languages size={19} /></span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold text-[var(--deep)]">
-                    {isAmharic ? "English" : "አማርኛ"}
-                  </span>
-                  <span className="mt-0.5 block text-xs text-[var(--muted)]">
-                    {isAmharic ? "Change language" : "ቋንቋ ይቀይሩ"}
-                  </span>
-                </span>
-                <ChevronRight size={17} className="shrink-0 text-[#9ba69e] transition group-hover:translate-x-0.5" />
-              </Link>
+              <div className={`${linkClass} justify-between`}><span className="flex items-center gap-3"><span className={iconClass}><Languages size={19} /></span><span><span className="block text-sm font-semibold text-[var(--deep)]">{isAmharic ? "ቋንቋ" : "Language"}</span><span className="mt-0.5 block text-xs text-[var(--muted)]">{isAmharic ? "የመረጡት ቋንቋ" : "Choose your language"}</span></span></span><LanguageSelector locale={isAmharic ? "am" : "en"} compact/></div>
             </nav>
 
             <div className="mt-3 grid grid-cols-[.8fr_1.2fr] gap-2">

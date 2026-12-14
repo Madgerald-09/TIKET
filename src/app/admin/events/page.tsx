@@ -1,97 +1,44 @@
-import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getCurrentSession } from "@/lib/authorization";
+import { CalendarDays, MapPin, Plus, Ticket, Eye, Pencil, Send, Archive } from "lucide-react";
+import { requireSystemAdministrator } from "@/lib/authorization";
+import { PLATFORM_ORGANIZATION_ID } from "@/lib/platform";
 import { prisma } from "@/lib/prisma";
-import { decideEventApproval } from "@/app/dashboard/events/actions";
+import { updatePlatformEventStatus } from "./actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function EventReviewPage({ searchParams }: { searchParams: Promise<{ notice?: string }> }) {
-  const { notice } = await searchParams;
-  const session = await getCurrentSession();
-  if (!session || session.user.banned) redirect("/login");
-  if (!session.user.emailVerified) redirect("/login?verify=1");
-  if (session.user.systemRole !== "SUPER_ADMIN") redirect("/dashboard");
-
-  const submissions = await prisma.eventApproval.findMany({
-    where: { status: "PENDING" },
-    include: { event: { include: { organization: { select: { name: true, slug: true, status: true } } } } },
-    orderBy: { createdAt: "asc" },
+export default async function PlatformEventsPage({ searchParams }: { searchParams: Promise<{ type?: string; notice?: string }> }) {
+  try { await requireSystemAdministrator(); } catch { redirect("/login"); }
+  const { type = "all", notice } = await searchParams;
+  const categoryName = type === "trips" ? { contains: "trip" } : type === "charity" ? { contains: "charity" } : undefined;
+  const events = await prisma.event.findMany({
+    where: { organizationId: PLATFORM_ORGANIZATION_ID, ...(categoryName ? { category: { name: categoryName } } : {}) },
+    include: { category: { select: { name: true } }, ticketCategories: { where: { active: true }, orderBy: { price: "asc" }, take: 1 } },
+    orderBy: [{ startsAt: "desc" }, { createdAt: "desc" }],
+    take: 200,
   });
-
-  return <main className="mx-auto min-h-screen max-w-6xl px-5 py-10">
-    <header className="flex items-center justify-between">
-      <Link href="/dashboard" className="font-bold text-[var(--deep)]">TIKÉT · Platform administration</Link>
-      <Link href="/admin/organizations" className="text-sm text-[var(--forest)]">Organization review →</Link>
+  const links = [["all", "All events"], ["trips", "Trips"], ["charity", "Charity"]] as const;
+  return <main className="mx-auto min-h-screen max-w-6xl px-5 py-8 md:py-12">
+    <header className="flex flex-wrap items-end justify-between gap-4">
+      <div><Link href="/admin" className="text-sm font-semibold text-[var(--forest)]">← Administration</Link><p className="mt-7 text-xs font-bold tracking-[.18em] text-[var(--forest)]">PLATFORM MANAGEMENT</p><h1 className="serif mt-2 text-4xl text-[var(--deep)]">Events</h1></div>
+      <Link href="/admin/events/new" className="inline-flex items-center gap-2 rounded-xl bg-[var(--forest)] px-4 py-3 text-sm font-semibold text-white"><Plus size={17}/>Create event</Link>
     </header>
-    <p className="mt-12 text-xs font-bold tracking-[.18em] text-[var(--forest)]">EVENT GOVERNANCE</p>
-    <h1 className="serif mt-2 text-4xl text-[var(--deep)]">Event approvals</h1>
-    <p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--muted)]">New events become approved after review; the organization administrator must then publish them. Changes to live events take effect after approval.</p>
-    {notice === "reviewed" && <p role="status" className="mt-5 rounded-lg bg-[#e6f3e8] p-3 text-sm text-[#287044]">Review saved. The event status has been updated.</p>}
-    {notice === "already-reviewed" && <p role="status" className="mt-5 rounded-lg bg-[#fff4d7] p-3 text-sm text-[#866314]">This submission was already reviewed or changed. The list has been refreshed.</p>}
-    <div className="mt-8 space-y-4">
-      {submissions.map(submission => {
-        const data = submission.snapshot as {
-          name: string;
-          description: string;
-          category: string;
-          startsAt: string;
-          location: string;
-          capacity: number;
-          terms?: string | null;
-          posterKey?: string | null;
-          termsFileKey?: string | null;
-          termsFileName?: string | null;
-          ticketCategories?: { name: string; description?: string | null; price: number; capacity: number }[];
-        };
-        const posterUrl = `/api/events/${encodeURIComponent(submission.event.slug)}/assets/poster?approvalId=${encodeURIComponent(submission.id)}`;
-        const termsUrl = `/api/events/${encodeURIComponent(submission.event.slug)}/assets/terms?approvalId=${encodeURIComponent(submission.id)}`;
-        return <article key={submission.id} className="rounded-xl border border-[var(--line)] bg-white p-5 md:p-6">
-          <div className="flex flex-wrap justify-between gap-3">
-            <div>
-              <h2 className="serif text-2xl text-[var(--deep)]">{data.name}</h2>
-              <p className="mt-1 text-sm text-[var(--muted)]">{submission.event.organization.name} · {data.category}</p>
-            </div>
-            <span className="h-fit rounded-full bg-[#fff4d7] px-3 py-1 text-[10px] font-bold text-[#866314]">PENDING REVIEW</span>
+    {notice && <p role="status" className="mt-5 rounded-xl bg-[#e6f3e8] p-3 text-sm text-[#287044]">Event changes saved.</p>}
+    <nav className="mt-6 flex gap-2 overflow-x-auto">{links.map(([key,label])=><Link key={key} href={key==="all"?"/admin/events":"/admin/events?type="+key} aria-current={type===key?"page":undefined} className={"shrink-0 rounded-full px-4 py-2 text-sm font-semibold "+(type===key?"bg-[var(--deep)] text-white":"border border-[var(--line)] bg-white text-[var(--deep)]")}>{label}</Link>)}</nav>
+    <section className="mt-6 grid gap-4">
+      {events.map(event=><article key={event.id} className="rounded-2xl border border-[var(--line)] bg-white p-5 shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div><div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-[#edf5ef] px-3 py-1 text-xs font-semibold text-[var(--forest)]">{event.category.name}</span><span className="rounded-full bg-[#f5f2e9] px-3 py-1 text-xs font-bold text-[var(--deep)]">{event.archivedAt?"ARCHIVED":event.status.replaceAll("_"," ")}</span></div><h2 className="serif mt-2 text-2xl text-[var(--deep)]">{event.name}</h2><p className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-sm text-[var(--muted)]"><span className="inline-flex items-center gap-2"><CalendarDays size={15}/>{event.startsAt.toLocaleString("en", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Addis_Ababa" })}</span><span className="inline-flex items-center gap-2"><MapPin size={15}/>{event.city || event.location}</span><span className="inline-flex items-center gap-2"><Ticket size={15}/>{event.capacity.toLocaleString()} places</span></p><p className="mt-2 text-sm font-semibold text-[var(--forest)]">{event.paymentMode==="FREE"?"Free":(event.currency+" "+Number(event.ticketCategories[0]?.price||0).toLocaleString())}</p></div>
+          <div className="flex flex-wrap gap-2">
+            <Link href={"/admin/events/"+event.id+"/preview"} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-[var(--deep)]"><Eye size={14}/>Preview</Link>
+            <Link href={"/admin/events/"+event.id+"/edit"} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-[var(--deep)]"><Pencil size={14}/>Edit</Link>
+            {!event.archivedAt&&<form action={updatePlatformEventStatus}><input type="hidden" name="eventId" value={event.id}/><input type="hidden" name="command" value={event.status==="PUBLISHED"?"UNPUBLISH":"PUBLISH"}/><button className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--forest)] px-3 py-2 text-xs font-semibold text-white"><Send size={14}/>{event.status==="PUBLISHED"?"Unpublish":"Publish"}</button></form>}
+            {!event.archivedAt&&<form action={updatePlatformEventStatus}><input type="hidden" name="eventId" value={event.id}/><input type="hidden" name="command" value="ARCHIVE"/><button className="inline-flex items-center gap-1.5 rounded-lg border border-[#e7c8c5] px-3 py-2 text-xs font-semibold text-[#a64239]"><Archive size={14}/>Archive</button></form>}
           </div>
-          {data.posterKey && <div className="relative mt-4 h-48 max-w-2xl overflow-hidden rounded-lg bg-[#e8eee8]">
-            <Image src={posterUrl} alt={`${data.name} poster`} fill unoptimized sizes="(max-width: 672px) 100vw, 672px" className="object-cover" />
-          </div>}
-          <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-[#59645e]">{data.description}</p>
-          <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
-            <div><dt className="text-xs text-[var(--muted)]">Starts</dt><dd className="mt-1">{new Date(data.startsAt).toLocaleString()}</dd></div>
-            <div><dt className="text-xs text-[var(--muted)]">Location</dt><dd className="mt-1">{data.location}</dd></div>
-            <div><dt className="text-xs text-[var(--muted)]">Capacity</dt><dd className="mt-1">{data.capacity.toLocaleString()}</dd></div>
-          </dl>
-          {(data.terms || data.termsFileKey) && <section className="mt-4 rounded-lg bg-[#fbfaf7] p-3">
-            <h3 className="text-sm font-semibold text-[var(--deep)]">Terms and conditions</h3>
-            {data.terms && <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[#59645e]">{data.terms}</p>}
-            {data.termsFileKey && <a href={termsUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm font-semibold text-[var(--forest)] underline">View {data.termsFileName || "terms PDF"} ↗</a>}
-          </section>}
-          <div className="mt-4 space-y-2">
-            <h3 className="text-sm font-semibold text-[var(--deep)]">Ticket types</h3>
-            {(data.ticketCategories || []).map((ticket, index) => <div key={`${ticket.name}-${index}`} className="rounded-lg border border-[#edf0eb] px-3 py-2 text-sm">
-              <p className="font-semibold text-[var(--deep)]">{ticket.name} · {ticket.price === 0 ? "Free" : `ETB ${ticket.price.toLocaleString()}`} · {ticket.capacity.toLocaleString()} places</p>
-              {ticket.description && <p className="mt-1 text-xs leading-5 text-[var(--muted)]">{ticket.description}</p>}
-            </div>)}
-          </div>
-          <div className="mt-5 grid gap-3 border-t border-[var(--line)] pt-4 sm:grid-cols-[1fr_auto_auto]">
-            <form action={decideEventApproval} className="grid gap-2 sm:flex">
-              <input type="hidden" name="approvalId" value={submission.id}/>
-              <input type="hidden" name="decision" value="REJECTED"/>
-              <input name="reason" required maxLength={1000} placeholder="Reason for rejection" className="min-w-0 flex-1 rounded-lg border border-[#dce2dc] px-3 py-2 text-sm"/>
-              <button className="rounded-lg border border-[#e7c8c5] px-3 py-2 text-sm font-semibold text-[#a64239]">Reject</button>
-            </form>
-            <form action={decideEventApproval}>
-              <input type="hidden" name="approvalId" value={submission.id}/>
-              <input type="hidden" name="decision" value="APPROVED"/>
-              <button className="w-full rounded-lg bg-[var(--forest)] px-4 py-2 text-sm font-semibold text-white sm:w-auto">Approve</button>
-            </form>
-          </div>
-        </article>;
-      })}
-      {!submissions.length && <div className="rounded-xl border border-dashed border-[#cfd8d0] bg-white p-10 text-center text-sm text-[var(--muted)]">No event submissions are awaiting review.</div>}
-    </div>
+        </div>
+      </article>)}
+      {!events.length&&<div className="rounded-3xl border border-dashed border-[var(--line)] bg-white p-12 text-center"><h2 className="serif text-2xl text-[var(--deep)]">No events in this view</h2><p className="mt-2 text-sm text-[var(--muted)]">Create an event to start publishing experiences.</p><Link href="/admin/events/new" className="mt-5 inline-block rounded-xl bg-[var(--forest)] px-5 py-3 text-sm font-semibold text-white">Create event</Link></div>}
+    </section>
   </main>;
 }

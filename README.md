@@ -47,6 +47,18 @@ After the migration completes, set `STORAGE_DRIVER=r2` and deploy. Confirm that 
 
 Run `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build`; use `npm run db:status` to inspect the migration state. Database changes must be made in `prisma/schema.prisma` and recorded as Prisma migrations. Apply `20261201150000_notification_workflows` before deploying application code that writes the new notification types. Unit tests cover capacity calculations, CSV encoding/formula handling, ticket-token validation, notification link safety, and other focused helpers; the full end-to-end and adversarial test plan is not complete.
 
+## Release commands
+
+- `npm run db:status` checks migration state.
+- `npm run db:deploy` applies committed Prisma migrations.
+- `npm run db:provision-rls` rotates the RLS signing key and verifies least-privilege database roles.
+- `npm run deploy:database` applies migrations and provisions RLS.
+- `npm run deploy:check` runs type checking, unit tests, and the production build.
+- `npm run deploy:app` generates Prisma Client and builds the application.
+- `npm run deploy:release` is the complete local release pipeline: migrate, provision RLS, type-check, test, and build.
+
+Set the production migration and runtime database values in the deployment environment before running release commands. The scripts prepare a release but do not push code or perform an external provider deployment automatically.
+
 ## Current delivery status
 
 This repository contains a working application foundation and several core persisted workflows. It is **not production-ready** and must not be used to handle real participants or payment evidence until the remaining requirements and release checks are complete. In particular, offline check-in synchronization, SMS delivery, certificate generation, participant phone verification, PDF report exports, tenant-isolation/concurrency integration tests, and operational deployment checks remain incomplete. Reports currently provide summaries and CSV exports. External payment is not processed by TIKÉT; staff independently verify payment using their provider records.

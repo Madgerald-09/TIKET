@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { AuthorizationError, requireOrganizationRole, requireSystemAdministrator } from "@/lib/authorization";
+import { AuthorizationError, requireSystemAdministrator } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
 import { readEventAsset } from "@/lib/storage";
+import { PLATFORM_ORGANIZATION_ID } from "@/lib/platform";
 
 export const runtime = "nodejs";
 
@@ -26,7 +27,7 @@ export async function GET(
   if (asset !== "poster" && asset !== "terms") return new Response("Not found", { status: 404 });
 
   const event = await prisma.event.findFirst({
-    where: { slug },
+    where: { slug, organizationId: PLATFORM_ORGANIZATION_ID, archivedAt: null },
     select: {
       id: true,
       organizationId: true,
@@ -35,19 +36,27 @@ export async function GET(
       posterContentType: true,
       termsFileKey: true,
       termsFileName: true,
-      organization: { select: { status: true } },
     },
   });
   if (!event) return new Response("Not found", { status: 404 });
 
   const approvalId = new URL(request.url).searchParams.get("approvalId");
+  const preview = new URL(request.url).searchParams.get("preview") === "1";
   let posterKey = event.posterKey;
   let posterContentType = event.posterContentType;
   let termsFileKey = event.termsFileKey;
   let termsFileName = event.termsFileName;
-  let isPublic = event.status === "PUBLISHED" && event.organization.status === "VERIFIED";
+  let isPublic = event.status === "PUBLISHED";
 
-  if (approvalId) {
+  if (preview) {
+    try {
+      await requireSystemAdministrator();
+    } catch (error) {
+      if (error instanceof AuthorizationError) return new Response("Not found", { status: 404 });
+      throw error;
+    }
+    isPublic = false;
+  } else if (approvalId) {
     try {
       await requireSystemAdministrator();
     } catch (error) {
@@ -67,7 +76,7 @@ export async function GET(
     isPublic = false;
   } else if (!isPublic) {
     try {
-      await requireOrganizationRole(event.organizationId, ["CHURCH_ADMIN"]);
+      await requireSystemAdministrator();
     } catch (error) {
       if (error instanceof AuthorizationError) return new Response("Not found", { status: 404 });
       throw error;

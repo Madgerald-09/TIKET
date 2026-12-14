@@ -33,15 +33,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
 
   page.drawEllipse({ x: 360, y: 248, xScale: 27, yScale: 27, borderColor: gold, borderWidth: 1.5 });
   page.drawText("✥", { x: 349, y: 239, size: 21, font: serif, color: gold });
-  page.drawText(ticket.organization.name, { x: 398, y: 261, size: 12, font: serif, color: gold, maxWidth: 300 });
+  page.drawText("TIKÉT", { x: 398, y: 261, size: 12, font: serif, color: gold, maxWidth: 300 });
   page.drawText(ticket.event.name, { x: 398, y: 238, size: 17, font: serif, color: gold, maxWidth: 310 });
   page.drawText("DATE", { x: 425, y: 136, size: 8, font: sans, color: gold });
-  page.drawText(ticket.event.startsAt.toLocaleDateString("en", { dateStyle: "medium" }), { x: 425, y: 119, size: 10, font: sans, color: ivory, maxWidth: 260 });
+  page.drawText(ticket.event.startsAt.toLocaleDateString("am-ET", { dateStyle: "medium" }), { x: 425, y: 119, size: 10, font: sans, color: ivory, maxWidth: 260 });
   page.drawText("LOCATION", { x: 425, y: 96, size: 8, font: sans, color: gold });
   page.drawText(ticket.event.location, { x: 425, y: 79, size: 10, font: sans, color: ivory, maxWidth: 260 });
   page.drawText(ticket.status.replaceAll("_", " "), { x: 425, y: 48, size: 8, font: sans, color: ivory });
   page.drawText("TIKÉT", { x: 793, y: 166, size: 19, font: serif, color: gold, rotate: degrees(90) });
-  page.drawText(ticket.event.startsAt.toLocaleDateString("en", { dateStyle: "medium" }), { x: 842, y: 165, size: 8, font: sans, color: ivory, rotate: degrees(90) });
+  page.drawText(ticket.event.startsAt.toLocaleDateString("am-ET", { dateStyle: "medium" }), { x: 842, y: 165, size: 8, font: sans, color: ivory, rotate: degrees(90) });
   page.drawText(ticket.event.location, { x: 861, y: 165, size: 7, font: sans, color: ivory, rotate: degrees(90), maxWidth: 135 });
 
   const bytes = await pdf.save();

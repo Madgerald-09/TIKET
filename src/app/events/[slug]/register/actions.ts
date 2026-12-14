@@ -8,7 +8,9 @@ import { withDatabaseContext, withRlsTransaction } from "@/lib/prisma";
 import { issueTicket } from "@/lib/tickets";
 import { canReserveCapacity } from "@/lib/capacity";
 import { randomBytes } from "node:crypto";
-import { createNotifications, notifyOrganizationStaffForRegistration } from "@/lib/notifications";
+import { createNotifications, notifyPlatformAdministrators } from "@/lib/notifications";
+import { PLATFORM_ORGANIZATION_ID } from "@/lib/platform";
+import { calculateEventCheckout, snapshotPaymentDestination } from "@/lib/event-checkout";
 
 const schema = z.object({
   eventSlug: z.string().min(1).max(100),
@@ -43,13 +45,14 @@ export async function submitEventRegistration(formData: FormData) {
   try {
     const result = await withDatabaseContext({ idempotencyKey: input.idempotencyKey }, () => withRlsTransaction(async tx => {
       const event = await tx.event.findFirst({
-        where: { slug: input.eventSlug, status: "PUBLISHED", organization: { status: "VERIFIED" } },
-        include: { organization: { select: { id: true } } },
+        where: { slug: input.eventSlug, status: "PUBLISHED", organizationId: PLATFORM_ORGANIZATION_ID, archivedAt: null },
       });
       if (!event) throw new RegistrationError("This event is no longer accepting registrations.");
-      if (event.registrationDeadline <= new Date()) throw new RegistrationError("The registration deadline has passed.");
+      const requestTime = new Date();
+      if (event.registrationDeadline <= requestTime) throw new RegistrationError("The registration deadline has passed.");
+      if (event.registrationOpensAt && event.registrationOpensAt > requestTime) throw new RegistrationError("Registration has not opened yet.");
 
-      const existing = await tx.registration.findUnique({ where: { organizationId_idempotencyKey: { organizationId: event.organizationId, idempotencyKey: input.idempotencyKey } }, select: { reference: true, status: true } });
+      const existing = await tx.registration.findFirst({ where: { eventId: event.id, idempotencyKey: input.idempotencyKey }, select: { reference: true, status: true } });
       if (existing) return { reference: existing.reference, status: existing.status, free: existing.status === "APPROVED" };
 
       // Serialize admissions for this event so concurrent requests cannot oversell capacity.
@@ -71,8 +74,16 @@ export async function submitEventRegistration(formData: FormData) {
       }
 
       const reference = `TK-${new Date().getFullYear()}-${randomBytes(12).toString("hex").toUpperCase()}`;
-      const amount = Number(category.price) * input.participantNames.length;
-      const free = Number(category.price) === 0;
+      let checkout: ReturnType<typeof calculateEventCheckout>;
+      try { checkout = calculateEventCheckout({ paymentMode: event.paymentMode, unitPrice: Number(category.price), quantity: input.participantNames.length }); }
+      catch (error) { throw new RegistrationError(error instanceof Error ? error.message : "Invalid ticket price or quantity."); }
+      const { amount, free } = checkout;
+      if (input.participantNames.length > event.maxTicketsPerUser) throw new RegistrationError(`You can book up to ${event.maxTicketsPerUser} tickets for this event.`);
+      const alreadyBooked = await tx.registrationParticipant.count({ where: { registration: { eventId: event.id, userId: ownerUserId, status: { in: [...liveStatuses] } } } });
+      if (alreadyBooked + input.participantNames.length > event.maxTicketsPerUser) throw new RegistrationError(`You can book up to ${event.maxTicketsPerUser} tickets for this event.`);
+      const paymentMethod = free ? null : await tx.paymentMethod.findFirst({ where: { eventId: event.id, active: true }, orderBy: { createdAt: "asc" } });
+      if (!free && !paymentMethod) throw new RegistrationError("This paid event has no active payment method yet.");
+      const destinationSnapshot = paymentMethod ? snapshotPaymentDestination(paymentMethod) : undefined;
       const registration = await tx.registration.create({
         data: {
           organizationId: event.organizationId,
@@ -84,6 +95,8 @@ export async function submitEventRegistration(formData: FormData) {
           contactEmail: input.email || null,
           status: free ? "APPROVED" : "AWAITING_PAYMENT",
           expectedAmount: amount,
+          paymentMethodId: paymentMethod?.id ?? null,
+          paymentDestinationSnapshot: destinationSnapshot,
           reservationExpiresAt: free ? null : new Date(Date.now() + 30 * 60 * 1000),
           idempotencyKey: input.idempotencyKey,
           participants: { create: input.participantNames.map(fullName => ({ fullName, ticketCategoryId: category.id })) },
@@ -92,11 +105,11 @@ export async function submitEventRegistration(formData: FormData) {
       });
 
       await tx.auditLog.create({ data: { organizationId: event.organizationId, action: "REGISTRATION_SUBMITTED", targetType: "Registration", targetId: registration.id, metadata: { reference, quantity: registration.participants.length, status: registration.status } } });
-      await notifyOrganizationStaffForRegistration(tx, event.organizationId, registration.id, {
+      if (!free) await notifyPlatformAdministrators(tx, event.organizationId, {
         type: "REGISTRATION",
         title: "New event registration",
         body: `${input.contactName} registered ${registration.participants.length} participant${registration.participants.length === 1 ? "" : "s"} for ${event.name}.`,
-        href: "/dashboard",
+        href: "/admin/payments",
         data: { reference, eventSlug: event.slug },
       });
       await createNotifications(tx, [ownerUserId], {
@@ -134,8 +147,9 @@ export async function joinEventWaitlist(formData: FormData) {
   const waitlistReference = `WL-${randomBytes(24).toString("hex").toUpperCase()}`;
   try {
     const position = await withDatabaseContext({ waitlistReference }, () => withRlsTransaction(async tx => {
-      const event = await tx.event.findFirst({ where: { slug: input.eventSlug, status: "PUBLISHED", organization: { status: "VERIFIED" } }, select: { id: true, organizationId: true, registrationDeadline: true } });
-      if (!event || event.registrationDeadline <= new Date()) throw new RegistrationError("This event is not accepting waitlist requests.");
+      const event = await tx.event.findFirst({ where: { slug: input.eventSlug, status: "PUBLISHED", organizationId: PLATFORM_ORGANIZATION_ID, archivedAt: null }, select: { id: true, organizationId: true, registrationDeadline: true, registrationOpensAt: true } });
+      const now = new Date();
+      if (!event || event.registrationDeadline <= now || (event.registrationOpensAt && event.registrationOpensAt > now)) throw new RegistrationError("This event is not accepting waitlist requests.");
       await tx.$queryRaw`SELECT "id" FROM "Event" WHERE "id" = ${event.id} FOR UPDATE`;
       const category = await tx.ticketCategory.findFirst({ where: { id: input.categoryId, eventId: event.id, active: true }, select: { id: true, capacity: true } });
       if (!category) throw new RegistrationError("That ticket category is unavailable.");

@@ -1,9 +1,10 @@
 import { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
-import { AuthorizationError, requireOrganizationRole } from "@/lib/authorization";
+import { AuthorizationError, requireSystemAdministrator } from "@/lib/authorization";
 import { prisma, withRlsTransaction } from "@/lib/prisma";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { ticketTokenDigest, verifyTicketToken } from "@/lib/ticket-crypto";
+import { PLATFORM_ORGANIZATION_ID } from "@/lib/platform";
 
 export const runtime = "nodejs";
 
@@ -12,18 +13,18 @@ const requestBody = z.object({ token: z.string().min(30).max(512) });
 export async function POST(request: Request, { params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = await params;
   const event = await prisma.event.findUnique({ where: { id: eventId }, select: { id: true, organizationId: true, status: true } });
-  if (!event) return Response.json({ status: "INVALID" }, { status: 404 });
+  if (!event || event.organizationId !== PLATFORM_ORGANIZATION_ID) return Response.json({ status: "INVALID" }, { status: 404 });
   if (event.status === "CANCELLED") return Response.json({ status: "CANCELLED", message: "This event has been cancelled." }, { status: 409 });
   if (event.status !== "PUBLISHED") return Response.json({ status: "INVALID" }, { status: 409 });
   let scope;
   try {
-    scope = await requireOrganizationRole(event.organizationId, ["ENTRANCE_STAFF", "CHURCH_ADMIN"]);
+    scope = await requireSystemAdministrator();
   } catch (error) {
     if (error instanceof AuthorizationError) return Response.json({ status: "UNAUTHORIZED" }, { status: error.message.startsWith("Sign in") ? 401 : 403 });
     throw error;
   }
 
-  const limitOk = await withRlsTransaction(tx => consumeRateLimit(tx, `checkin:${scope.userId}:${event.id}`, 120, 60));
+  const limitOk = await withRlsTransaction(tx => consumeRateLimit(tx, `checkin:${scope.id}:${event.id}`, 120, 60));
   if (!limitOk) return Response.json({ status: "RATE_LIMITED", message: "Wait a minute before scanning more tickets." }, { status: 429 });
 
   const body = requestBody.safeParse(await request.json().catch(() => null));
@@ -46,10 +47,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ eve
       if (prior) throw new CheckInError("ALREADY_USED");
       const ticket = await tx.ticket.findUnique({ where: { id: candidate.id }, select: { status: true } });
       if (!ticket || ticket.status !== "ISSUED") throw new CheckInError(ticket?.status === "CANCELLED" || ticket?.status === "REFUNDED" ? "CANCELLED" : "UNAPPROVED");
-      const row = await tx.qRCheckIn.create({ data: { organizationId: event.organizationId, eventId: event.id, ticketId: candidate.id, staffUserId: scope.userId } });
+      const row = await tx.qRCheckIn.create({ data: { organizationId: event.organizationId, eventId: event.id, ticketId: candidate.id, staffUserId: scope.id } });
       await tx.ticket.update({ where: { id: candidate.id }, data: { status: "CHECKED_IN" } });
-      await tx.ticketStatusHistory.create({ data: { ticketId: candidate.id, actorId: scope.userId, fromStatus: "ISSUED", toStatus: "CHECKED_IN", reason: "Entrance scan" } });
-      await tx.auditLog.create({ data: { organizationId: event.organizationId, actorId: scope.userId, action: "TICKET_CHECKED_IN", targetType: "Ticket", targetId: candidate.id, metadata: { eventId: event.id, ticketCode } } });
+      await tx.ticketStatusHistory.create({ data: { ticketId: candidate.id, actorId: scope.id, fromStatus: "ISSUED", toStatus: "CHECKED_IN", reason: "Entrance scan" } });
+      await tx.auditLog.create({ data: { organizationId: event.organizationId, actorId: scope.id, action: "TICKET_CHECKED_IN", targetType: "Ticket", targetId: candidate.id, metadata: { eventId: event.id, ticketCode } } });
       return row.checkedInAt;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     return Response.json({ status: "VALID", participant: candidate.participant.fullName, event: candidate.event.name, checkedInAt: checkedInAt.toISOString() });

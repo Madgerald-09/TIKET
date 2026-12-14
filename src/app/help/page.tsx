@@ -7,7 +7,7 @@ const faq=[
  ["Creating an account","Create a personal TIKÉT account and verify your email before booking."],
  ["Finding events","Browse published events and filter by category, date or location on the Events page."],
  ["Booking events","Bookings are linked to your signed-in account. Find all current bookings in My bookings."],
- ["Payment instructions","Transfer the exact amount to the organizer's configured payment account. TIKÉT does not collect transfer PINs or passwords."],
+ ["Payment instructions","Transfer the exact amount to the payment account configured for that event. TIKÉT does not collect transfer PINs or passwords."],
  ["Uploading payment evidence","Submit a transaction reference and receipt on the booking payment page. Receipts are private."],
  ["Payment verification","An authorized administrator reviews each payment manually. Uploading a screenshot does not confirm a booking."],
  ["Tickets","Tickets appear on booking details after payment approval, or immediately for a free event."],

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getCurrentSession } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
+import { resolveLocale } from "@/lib/locale";
 import GlobalNavigation from "./global-navigation";
 import "./globals.css";
 
@@ -10,8 +11,10 @@ export const metadata: Metadata = {
   icons: { icon: "/church-logo.png", apple: "/church-logo.png" },
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><body><div className="pb-24 md:pb-0">{children}</div><GlobalNavigationSlot/></body></html>;
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const session = await getCurrentSession();
+  const locale = await resolveLocale(session?.user.id);
+  return <html lang={locale}><body><div className="pb-24 md:pb-0">{children}</div><GlobalNavigationSlot sessionUserId={session?.user.id}/></body></html>;
 }
 
-async function GlobalNavigationSlot(){const session=await getCurrentSession();const unreadCount=session&&!session.user.banned?await prisma.notification.count({where:{userId:session.user.id,readAt:null}}):0;return <GlobalNavigation unreadCount={unreadCount}/>}
+async function GlobalNavigationSlot({sessionUserId}:{sessionUserId?:string}){const locale=await resolveLocale(sessionUserId);const unreadCount=sessionUserId?await prisma.notification.count({where:{userId:sessionUserId,readAt:null}}):0;return <GlobalNavigation unreadCount={unreadCount} locale={locale}/>}

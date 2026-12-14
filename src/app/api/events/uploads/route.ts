@@ -1,12 +1,11 @@
 import { z } from "zod";
-import { AuthorizationError, requireOrganizationRole } from "@/lib/authorization";
-import { organizationIdInput } from "@/lib/organization-id";
+import { AuthorizationError, requireSystemAdministrator } from "@/lib/authorization";
+import { PLATFORM_ORGANIZATION_ID } from "@/lib/platform";
 import { createEventAssetUploadUrl, EventAssetError } from "@/lib/storage";
 
 export const runtime = "nodejs";
 
 const uploadRequest = z.object({
-  organizationId: organizationIdInput,
   kind: z.enum(["poster", "terms"]),
   contentType: z.string().min(1).max(100),
   sizeBytes: z.number().int().positive(),
@@ -23,12 +22,9 @@ export async function POST(request: Request) {
   if (!parsed.success) return Response.json({ message: "Invalid upload request." }, { status: 400 });
 
   try {
-    const scope = await requireOrganizationRole(parsed.data.organizationId, ["CHURCH_ADMIN"]);
-    if (scope.organization.status !== "VERIFIED") {
-      return Response.json({ message: "Your organization must be verified to upload event files." }, { status: 403 });
-    }
+    await requireSystemAdministrator();
     const upload = await createEventAssetUploadUrl(
-      parsed.data.organizationId,
+      PLATFORM_ORGANIZATION_ID,
       parsed.data.kind,
       parsed.data.contentType,
       parsed.data.sizeBytes,

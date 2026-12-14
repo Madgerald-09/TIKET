@@ -76,7 +76,7 @@ export default function LoginForm({ emailVerified, verificationRequired }: { ema
         <p className="mt-10 text-xs font-bold tracking-[.18em] text-[var(--forest)]">TIKÉT ACCOUNT</p>
         <h1 className="serif mt-2 text-3xl text-[var(--deep)]">Welcome back</h1>
         <p className="mt-2 text-sm leading-6 text-[var(--muted)]">
-          Sign in to view your event tickets or open your organization workspace.
+          Sign in to view your event tickets and account bookings.
         </p>
 
         <form action={signIn} className="mt-7 space-y-4">
