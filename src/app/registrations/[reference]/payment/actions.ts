@@ -82,9 +82,14 @@ export async function submitPaymentProof(formData: FormData) {
         href: "/dashboard",
         data: { reference: registration.reference },
       });
-      if (session && !session.user.banned && session.user.emailVerified && registration.contactEmail
-        && session.user.email.toLowerCase() === registration.contactEmail.toLowerCase()) {
-        await createNotifications(tx, [session.user.id], {
+      const ownerNotificationId = registration.userId && session?.user.id === registration.userId
+        ? registration.userId
+        : session && !session.user.banned && session.user.emailVerified && registration.contactEmail
+          && session.user.email.toLowerCase() === registration.contactEmail.toLowerCase()
+          ? session.user.id
+          : null;
+      if (ownerNotificationId) {
+        await createNotifications(tx, [ownerNotificationId], {
           organizationId: registration.organizationId,
           type: "PAYMENT_PROOF",
           title: "Payment proof submitted",

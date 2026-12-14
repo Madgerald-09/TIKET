@@ -123,6 +123,7 @@ model User {
   sessions      Session[]
   accounts      Account[]
   memberships   OrganizationMember[]
+  registrations Registration[]
   auditEntries  AuditLog[] @relation("AuditActor")
   notifications Notification[]
   organizationReviews OrganizationVerification[] @relation("OrganizationReviewer")
@@ -350,6 +351,7 @@ model TicketCategory {
 
 model Registration {
   id             String             @id @default(cuid())
+  userId         String?
   organizationId String
   eventId        String
   reference      String             @unique
@@ -363,6 +365,7 @@ model Registration {
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt
   organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user           User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
   event          Event              @relation(fields: [eventId], references: [id], onDelete: Restrict)
   participants   RegistrationParticipant[]
   payments       Payment[]
@@ -370,6 +373,7 @@ model Registration {
   refunds        Refund[]
   @@unique([organizationId, idempotencyKey])
   @@index([organizationId, createdAt])
+  @@index([userId, createdAt])
   @@index([eventId, status, createdAt])
   @@index([contactPhone])
 }

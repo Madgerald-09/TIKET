@@ -30,9 +30,11 @@ export async function recoverRegistration(formData: FormData) {
 
     const registration = await prisma.registration.findUnique({
       where: { reference },
-      select: { contactPhone: true },
+      select: { userId: true, contactPhone: true },
     });
-    return registration !== null && normalizePhone(registration.contactPhone) === normalizePhone(phone);
+    if (!registration) return false;
+    if (registration.userId) return registration.userId === session.user.id;
+    return normalizePhone(registration.contactPhone) === normalizePhone(phone);
   });
 
   if (!matches) redirect("/dashboard?view=participant&recovery=failed");

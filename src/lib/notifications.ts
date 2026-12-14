@@ -63,6 +63,15 @@ export async function notifyRegistrationContact(
   contactEmail: string | null,
   details: Omit<NotificationDetails, "organizationId">,
 ) {
+  const registration = await tx.registration.findUnique({ where: { id: registrationId }, select: { userId: true } });
+  if (registration?.userId) {
+    await createNotifications(tx, [registration.userId], {
+      ...details,
+      organizationId,
+      data: { ...(details.data ?? {}), registrationId },
+    });
+    return;
+  }
   if (!contactEmail) return;
   const recipient = await authPrisma.user.findUnique({
     where: { email: contactEmail.trim().toLowerCase() },

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight, Building2, CalendarCheck2, ChartNoAxesCombined, Settings2, ShieldCheck, Users } from "lucide-react";
+import { ArrowRight, Building2, CalendarCheck2, ChartNoAxesCombined, Settings2, ShieldCheck, Users, CreditCard, TicketCheck, ClipboardList } from "lucide-react";
 import { requireSystemAdministrator } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
 
@@ -14,19 +14,27 @@ export default async function PlatformAdminPage() {
     redirect("/dashboard");
   }
 
-  const [pendingOrganizations, pendingEvents, organizationCount, userCount, unreadNotificationCount] = await Promise.all([
+  const [pendingOrganizations, pendingEvents, organizationCount, userCount, unreadNotificationCount, pendingPayments, bookingCount, confirmedBookings] = await Promise.all([
     prisma.organizationVerification.count({ where: { status: "PENDING" } }),
     prisma.eventApproval.count({ where: { status: "PENDING" } }),
     prisma.organization.count(),
     prisma.user.count(),
     prisma.notification.count({ where: { userId: actor.id, readAt: null } }),
+    prisma.payment.count({ where: { status: "PENDING" } }),
+    prisma.registration.count(),
+    prisma.registration.count({ where: { status: "APPROVED" } }),
   ]);
 
   const sections = [
     { href: "/admin/organizations", title: "Organization verification", description: "Review and approve organizations before they publish events.", count: pendingOrganizations, countLabel: "pending review", icon: Building2 },
     { href: "/admin/events", title: "Event approvals", description: "Review submitted events and changes to published event details.", count: pendingEvents, countLabel: "pending review", icon: CalendarCheck2 },
+    { href: "/dashboard/events/new", title: "Create event", description: "Submit a new event using a verified organization and the existing review process.", icon: CalendarCheck2 },
     { href: "/admin/administrators", title: "Administrators and staff", description: "Manage platform administrator access and inspect user roles.", count: userCount, countLabel: "user accounts", icon: Users },
     { href: "/admin/analytics", title: "Platform analytics", description: "Review aggregated platform activity and verified payment volume.", icon: ChartNoAxesCombined },
+    { href: "/admin/payments", title: "Payment verification", description: "Review private receipts and approve or reject payments manually.", count: pendingPayments, countLabel: "awaiting review", icon: CreditCard },
+    { href: "/admin/bookings", title: "Bookings", description: "Review platform bookings, payment state, and account ownership.", count: bookingCount, countLabel: "total bookings", icon: TicketCheck },
+    { href: "/admin/users", title: "User accounts", description: "Search users and inspect their booking and payment history.", count: userCount, countLabel: "accounts", icon: Users },
+    { href: "/admin/audit", title: "Audit history", description: "Review recorded privileged actions across the platform.", icon: ClipboardList },
     { href: "/admin/settings", title: "Platform settings", description: "Manage the platform-wide configuration.", icon: Settings2 },
   ];
 
@@ -48,6 +56,9 @@ export default async function PlatformAdminPage() {
         <Metric label="Pending organizations" value={pendingOrganizations}/>
         <Metric label="Pending event reviews" value={pendingEvents}/>
         <Metric label="Organizations" value={organizationCount}/>
+        <Metric label="Bookings" value={bookingCount}/>
+        <Metric label="Confirmed bookings" value={confirmedBookings}/>
+        <Metric label="Payments awaiting review" value={pendingPayments}/>
       </div>
     </section>
     <section className="mt-8">

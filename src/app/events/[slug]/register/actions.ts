@@ -3,6 +3,7 @@
 import { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
 import { getCurrentSession } from "@/lib/authorization";
+import { redirect } from "next/navigation";
 import { withDatabaseContext, withRlsTransaction } from "@/lib/prisma";
 import { issueTicket } from "@/lib/tickets";
 import { canReserveCapacity } from "@/lib/capacity";
@@ -35,10 +36,9 @@ export async function submitEventRegistration(formData: FormData) {
   const input = parsed.data;
   const normalizedPhone = input.phone.replace(/[\s()-]/g, "");
   const session = await getCurrentSession();
-  const participantUserId = session && !session.user.banned && session.user.emailVerified && input.email
-    && session.user.email.toLowerCase() === input.email.trim().toLowerCase()
-    ? session.user.id
-    : null;
+  if (!session || session.user.banned) redirect("/login");
+  if (!session.user.emailVerified) redirect("/login?verify=1");
+  const ownerUserId = session.user.id;
 
   try {
     const result = await withDatabaseContext({ idempotencyKey: input.idempotencyKey }, () => withRlsTransaction(async tx => {
@@ -76,6 +76,7 @@ export async function submitEventRegistration(formData: FormData) {
       const registration = await tx.registration.create({
         data: {
           organizationId: event.organizationId,
+          userId: ownerUserId,
           eventId: event.id,
           reference,
           contactName: input.contactName,
@@ -98,7 +99,7 @@ export async function submitEventRegistration(formData: FormData) {
         href: "/dashboard",
         data: { reference, eventSlug: event.slug },
       });
-      await createNotifications(tx, participantUserId ? [participantUserId] : [], {
+      await createNotifications(tx, [ownerUserId], {
         organizationId: event.organizationId,
         type: free ? "TICKET" : "REGISTRATION",
         title: free ? "Your event tickets are ready" : "Registration received",

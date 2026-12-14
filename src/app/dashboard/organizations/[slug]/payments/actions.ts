@@ -14,6 +14,7 @@ export async function decidePayment(formData:FormData){
   const parsed=decisionSchema.safeParse(Object.fromEntries(formData));
   if(!parsed.success)throw new Error("Invalid payment decision.");
   const {paymentId,decision,note}=parsed.data;
+  if(decision==="REJECTED"&&!note)throw new Error("A rejection reason is required.");
   const payment=await prisma.payment.findUnique({where:{id:paymentId},select:{organizationId:true,registrationId:true}});
   if(!payment)throw new Error("Payment not found.");
   const scope=await requireOrganizationRole(payment.organizationId,["CHURCH_ADMIN","PAYMENT_VERIFIER"]);

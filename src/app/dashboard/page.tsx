@@ -1,302 +1,49 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { CalendarDays, Compass, HeartHandshake, TicketCheck, Bell, ArrowRight, MapPin } from "lucide-react";
 import { getCurrentSession } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
 import SignOutButton from "./sign-out-button";
 import { recoverRegistration } from "./actions";
-import { respondToOrganizationInfo } from "@/app/organization-actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ recovery?: string; view?: string; organization?: string }> }) {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ recovery?: string }> }) {
   const session = await getCurrentSession();
   if (!session || session.user.banned) redirect("/login");
   if (!session.user.emailVerified) redirect("/login?verify=1");
-
-  const unreadNotificationCount = await prisma.notification.count({
-    where: { userId: session.user.id, readAt: null },
-  });
-  const memberships = await prisma.organizationMember.findMany({
-    where: { userId: session.user.id, status: "ACTIVE" },
-    include: {
-      organization: {
-        select: {
-          id: true,
-          name: true,
-          slug: true,
-          status: true,
-          description: true,
-          email: true,
-          phone: true,
-          address: true,
-          verificationRequests: {
-            orderBy: { submittedAt: "desc" },
-            take: 1,
-            select: { id: true, status: true, reviewNote: true, submittedAt: true },
-          },
-        },
+  const [{ recovery }, unread, events, bookings] = await Promise.all([
+    searchParams,
+    prisma.notification.count({ where: { userId: session.user.id, readAt: null } }),
+    prisma.event.findMany({
+      where: { status: "PUBLISHED", organization: { status: "VERIFIED" }, startsAt: { gte: new Date() } },
+      include: { organization: { select: { name: true } }, category: { select: { name: true } }, ticketCategories: { where: { active: true }, orderBy: { price: "asc" }, take: 1, select: { price: true } } },
+      orderBy: { startsAt: "asc" }, take: 6,
+    }),
+    prisma.registration.findMany({
+      where: { userId: session.user.id },
+      include: {
+        event: { select: { name: true, slug: true, startsAt: true, location: true } },
+        participants: { include: { ticket: { select: { ticketCode: true, status: true } } } },
+        payments: { orderBy: { submittedAt: "desc" }, select: { id: true, amount: true, status: true, submittedAt: true, paymentMethod: { select: { name: true } } } },
       },
-    },
-    orderBy: { createdAt: "asc" },
-  });
-  const { recovery, view, organization: organizationNotice } = await searchParams;
-
-  if (memberships.length === 0 || view === "participant") {
-    const upcomingEvents = await prisma.event.findMany({
-      where: {
-        status: "PUBLISHED",
-        organization: { status: "VERIFIED" },
-        startsAt: { gte: new Date() },
-      },
-      select: {
-        name: true,
-        slug: true,
-        startsAt: true,
-        location: true,
-        organization: { select: { name: true } },
-        ticketCategories: {
-          where: { active: true },
-          orderBy: { price: "asc" },
-          take: 1,
-          select: { price: true },
-        },
-      },
-      orderBy: { startsAt: "asc" },
-      take: 3,
-    });
-
-    return (
-      <ParticipantDashboard
-        name={session.user.name}
-        recoveryFailed={recovery === "failed"}
-        hasOrganizationAccess={memberships.length > 0}
-        unreadNotificationCount={unreadNotificationCount}
-        upcomingEvents={upcomingEvents}
-      />
-    );
-  }
-
-  return (
-    <main className="mx-auto min-h-screen max-w-5xl px-5 py-10">
-      <header className="flex items-center justify-between">
-        <Link href="/" className="font-bold text-[var(--deep)]">TIKÉT</Link>
-        <div className="flex items-center gap-3">
-          <Link href="/notifications" className="rounded-lg border border-[#d8ded8] px-3 py-2 text-sm font-semibold text-[var(--deep)]">
-            Notifications{unreadNotificationCount ? ` (${unreadNotificationCount})` : ""}
-          </Link>
-          <Link href="/dashboard?view=participant" className="rounded-lg border border-[#d8ded8] px-3 py-2 text-sm font-semibold text-[var(--deep)]">
-            My tickets
-          </Link>
-          <SignOutButton />
-        </div>
-      </header>
-      <p className="mt-12 text-xs font-bold tracking-[.18em] text-[var(--forest)]">ORGANIZATION WORKSPACES</p>
-      <h1 className="serif mt-2 text-4xl text-[var(--deep)]">Welcome, {session.user.name}</h1>
-      <p className="mt-2 text-[var(--muted)]">Choose an organization to manage its events and operations.</p>
-      {organizationNotice === "updated" && <p role="status" className="mt-5 rounded-lg bg-[#e6f3e8] p-3 text-sm text-[#287044]">Your updated details were sent to the administrator. The application is back in review.</p>}
-      {organizationNotice === "invalid" && <p role="alert" className="mt-5 rounded-lg bg-[#fbe8e5] p-3 text-sm text-[#a64239]">Check the organization details and try again.</p>}
-      {organizationNotice === "not-requested" && <p role="status" className="mt-5 rounded-lg bg-[#fff4d7] p-3 text-sm text-[#866314]">That information request is no longer open. Refresh the dashboard to see the latest status.</p>}
-      {organizationNotice === "not-authorized" && <p role="alert" className="mt-5 rounded-lg bg-[#fbe8e5] p-3 text-sm text-[#a64239]">Only an active organization administrator can submit this response.</p>}
-      <div className="mt-8 grid gap-4 md:grid-cols-2">
-        {memberships.map(({ organization, role }) => {
-          const review = organization.verificationRequests[0];
-          const needsInfo = review?.status === "MORE_INFO_REQUESTED";
-          const rejected = organization.status === "REJECTED";
-          const statusStyle = organization.status === "VERIFIED"
-            ? "bg-[#e2f2e7] text-[#287044]"
-            : needsInfo
-              ? "bg-[#fff4d7] text-[#866314]"
-              : rejected || organization.status === "SUSPENDED"
-                ? "bg-[#fbe8e5] text-[#a64239]"
-                : "bg-[#fff4d7] text-[#866314]";
-
-          return (
-          <article key={organization.id} className="rounded-xl border border-[var(--line)] bg-white p-5">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="serif text-xl text-[var(--deep)]">{organization.name}</h2>
-              <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${statusStyle}`}>
-                {needsInfo ? "ACTION REQUIRED" : organization.status.replaceAll("_", " ")}
-              </span>
-            </div>
-            <p className="mt-2 text-sm text-[var(--muted)]">Your role: {role.replaceAll("_", " ")}</p>
-            {organization.status === "VERIFIED" ? (
-              <Link href={`/dashboard/organizations/${organization.slug}`} className="mt-4 inline-flex rounded-lg bg-[var(--forest)] px-4 py-2.5 text-sm font-semibold text-white">
-                Open workspace →
-              </Link>
-            ) : needsInfo ? (
-              <div className="mt-4 rounded-lg border border-[#eadba6] bg-[#fff9e7] p-4">
-                <p className="text-sm font-semibold text-[#6c551b]">The administrator needs more information</p>
-                <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[#5b6257]">{review.reviewNote || "Please update the organization details below."}</p>
-                <form action={respondToOrganizationInfo} className="mt-4 space-y-3 border-t border-[#eadba6] pt-4">
-                  <input type="hidden" name="organizationId" value={organization.id} />
-                  <label className="block text-sm font-medium text-[#4b5750]">Organization name
-                    <input name="name" required minLength={3} maxLength={120} defaultValue={organization.name} className="mt-1 block w-full rounded-lg border border-[#dce2dc] bg-white px-3 py-2" />
-                  </label>
-                  <label className="block text-sm font-medium text-[#4b5750]">Contact email
-                    <input name="email" type="email" defaultValue={organization.email || ""} className="mt-1 block w-full rounded-lg border border-[#dce2dc] bg-white px-3 py-2" />
-                  </label>
-                  <label className="block text-sm font-medium text-[#4b5750]">Contact phone
-                    <input name="phone" type="tel" required minLength={7} maxLength={32} defaultValue={organization.phone || ""} className="mt-1 block w-full rounded-lg border border-[#dce2dc] bg-white px-3 py-2" />
-                  </label>
-                  <label className="block text-sm font-medium text-[#4b5750]">Address
-                    <input name="address" required minLength={3} maxLength={240} defaultValue={organization.address || ""} className="mt-1 block w-full rounded-lg border border-[#dce2dc] bg-white px-3 py-2" />
-                  </label>
-                  <label className="block text-sm font-medium text-[#4b5750]">Description
-                    <textarea name="description" maxLength={2000} rows={3} defaultValue={organization.description} className="mt-1 block w-full rounded-lg border border-[#dce2dc] bg-white px-3 py-2" />
-                  </label>
-                  <button className="w-full rounded-lg bg-[var(--forest)] px-4 py-2.5 text-sm font-semibold text-white">Submit updated details for review</button>
-                </form>
-              </div>
-            ) : rejected ? (
-              <div className="mt-4 rounded-lg bg-[#fbe8e5] p-3 text-sm leading-6 text-[#a64239]">
-                <b>The application was rejected.</b>
-                {review?.reviewNote && <p className="mt-1 whitespace-pre-wrap">{review.reviewNote}</p>}
-              </div>
-            ) : (
-              <p className="mt-4 rounded-lg bg-[#f5f2e9] p-3 text-xs leading-5 text-[#5b6257]">
-                {review?.reviewNote
-                  ? `Your updated details have been submitted. The administrator is reviewing them. Previous request: ${review.reviewNote}`
-                  : "This organization is under review. Event submission will unlock after verification."}
-              </p>
-            )}
-          </article>
-          );
-        })}
-        <article className="rounded-xl border border-dashed border-[#cfd8d0] bg-white p-5">
-          <h2 className="serif text-xl text-[var(--deep)]">Need another organization?</h2>
-          <p className="mt-2 text-sm text-[var(--muted)]">Submit a church or organization for platform verification.</p>
-          <Link href="/register?newOrganization=1" className="mt-4 inline-flex rounded-lg border border-[#d8ded8] px-4 py-2.5 text-sm font-semibold text-[var(--deep)]">
-            Register an organization
-          </Link>
-        </article>
-      </div>
-    </main>
-  );
-}
-
-function ParticipantDashboard({
-  name,
-  recoveryFailed,
-  hasOrganizationAccess,
-  unreadNotificationCount,
-  upcomingEvents,
-}: {
-  name: string;
-  recoveryFailed: boolean;
-  hasOrganizationAccess: boolean;
-  unreadNotificationCount: number;
-  upcomingEvents: {
-    name: string;
-    slug: string;
-    startsAt: Date;
-    location: string;
-    organization: { name: string };
-    ticketCategories: { price: unknown }[];
-  }[];
-}) {
-  return (
-    <main className="mx-auto min-h-screen max-w-5xl px-5 py-10">
-      <header className="flex items-center justify-between">
-        <Link href="/" className="font-bold text-[var(--deep)]">TIKÉT</Link>
-        <div className="flex items-center gap-3">
-          <Link href="/notifications" className="rounded-lg border border-[#d8ded8] px-3 py-2 text-sm font-semibold text-[var(--deep)]">
-            Notifications{unreadNotificationCount ? ` (${unreadNotificationCount})` : ""}
-          </Link>
-          {hasOrganizationAccess && (
-            <Link href="/dashboard" className="rounded-lg border border-[#d8ded8] px-3 py-2 text-sm font-semibold text-[var(--deep)]">
-              Organization workspaces
-            </Link>
-          )}
-          <SignOutButton />
-        </div>
-      </header>
-      <p className="mt-12 text-xs font-bold tracking-[.18em] text-[var(--forest)]">PARTICIPANT DASHBOARD</p>
-      <h1 className="serif mt-2 text-4xl text-[var(--deep)]">Welcome, {name}</h1>
-      <p className="mt-2 text-[var(--muted)]">Find your event registrations, payment status, and digital tickets.</p>
-      <div className="mt-8 grid gap-5 md:grid-cols-[1.2fr_.8fr]">
-        <section className="rounded-xl border border-[var(--line)] bg-white p-5 md:p-6">
-          <p className="text-xs font-bold tracking-[.16em] text-[var(--forest)]">YOUR REGISTRATIONS</p>
-          <h2 className="serif mt-2 text-2xl text-[var(--deep)]">Find a booking or ticket</h2>
-          <p className="mt-2 text-sm leading-6 text-[var(--muted)]">
-            Enter your registration reference and booking phone number to view payment status, event details, and tickets.
-          </p>
-          <form action={recoverRegistration} className="mt-5 space-y-4">
-            <label className="block text-sm font-medium text-[#4b5750]">
-              Registration reference
-              <input name="reference" required autoComplete="off" placeholder="TK-2026-0123456789ABCDEF01234567" className="mt-1.5 h-11 w-full rounded-lg border border-[#dce2dc] px-3 font-mono text-sm outline-none focus:border-[var(--forest)]" />
-            </label>
-            <label className="block text-sm font-medium text-[#4b5750]">
-              Booking phone number
-              <input name="phone" type="tel" required autoComplete="tel" className="mt-1.5 h-11 w-full rounded-lg border border-[#dce2dc] px-3 outline-none focus:border-[var(--forest)]" />
-            </label>
-            {recoveryFailed && <p role="alert" className="rounded-lg bg-[#fbe8e5] p-3 text-sm text-[#a64239]">We couldn’t find a registration matching those details. Check them and try again.</p>}
-            <button className="rounded-lg bg-[var(--forest)] px-4 py-3 text-sm font-semibold text-white">View my registration</button>
-          </form>
-        </section>
-
-        <div className="grid content-start gap-4">
-          <aside className="rounded-xl border border-[#eadba6] bg-[#fff9e7] p-5">
-            <p className="text-xs font-bold tracking-[.16em] text-[#866314]">FOR ORGANIZERS</p>
-            <h2 className="serif mt-2 text-2xl text-[var(--deep)]">
-              {hasOrganizationAccess ? "Add another organization" : "Apply for an organization"}
-            </h2>
-            <p className="mt-2 text-sm leading-6 text-[#5b6257]">
-              Submit a church or organization for approval. It will be linked to this account.
-            </p>
-            <Link href={hasOrganizationAccess ? "/register?newOrganization=1" : "/register"} className="mt-4 inline-flex rounded-lg bg-[var(--forest)] px-4 py-2.5 text-sm font-semibold text-white">
-              Start organization application →
-            </Link>
-          </aside>
-
-          <aside className="rounded-xl bg-[var(--deep)] p-5 text-white">
-            <p className="text-xs font-bold tracking-[.16em] text-[var(--gold)]">DISCOVER</p>
-            <h2 className="serif mt-2 text-2xl">Your next gathering awaits.</h2>
-            <p className="mt-2 text-sm leading-6 text-[#d5e2dc]">Browse church trips, conferences, retreats, and community events.</p>
-            <Link href="/#events" className="mt-4 inline-flex rounded-lg bg-[var(--gold)] px-4 py-2.5 text-sm font-semibold text-[var(--deep)]">
-              Explore all events →
-            </Link>
-          </aside>
-        </div>
-      </div>
-
-      <section className="mt-10" aria-labelledby="upcoming-events-heading">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="text-xs font-bold tracking-[.16em] text-[var(--forest)]">UPCOMING</p>
-            <h2 id="upcoming-events-heading" className="serif mt-1 text-2xl text-[var(--deep)]">Events you can join</h2>
-          </div>
-          <Link href="/#events" className="text-sm font-semibold text-[var(--forest)] hover:underline">Browse all events →</Link>
-        </div>
-
-        {upcomingEvents.length > 0 ? (
-          <div className="mt-4 grid gap-4 md:grid-cols-3">
-            {upcomingEvents.map(event => (
-              <article key={event.slug} className="rounded-xl border border-[var(--line)] bg-white p-4 shadow-sm">
-                <p className="text-xs font-medium text-[var(--forest)]">{event.organization.name}</p>
-                <h3 className="serif mt-1 text-xl text-[var(--deep)]">{event.name}</h3>
-                <p className="mt-3 text-sm text-[var(--muted)]">
-                  {event.startsAt.toLocaleDateString("en", { dateStyle: "medium" })}
-                </p>
-                <p className="mt-1 text-sm text-[var(--muted)]">{event.location}</p>
-                {event.ticketCategories[0] && (
-                  <p className="mt-3 text-sm font-semibold text-[var(--forest)]">
-                    {Number(event.ticketCategories[0].price) === 0
-                      ? "Free"
-                      : `From ETB ${Number(event.ticketCategories[0].price).toLocaleString()}`}
-                  </p>
-                )}
-                <Link href={`/events/${event.slug}`} className="mt-4 inline-flex rounded-lg border border-[#d8ded8] px-3 py-2 text-sm font-semibold text-[var(--deep)]">
-                  View event
-                </Link>
-              </article>
-            ))}
-          </div>
-        ) : (
-          <div className="mt-4 rounded-xl border border-dashed border-[#cfd8d0] bg-white p-6 text-sm text-[var(--muted)]">
-            No published upcoming events yet. Check back soon or browse all events.
-          </div>
-        )}
+      orderBy: { createdAt: "desc" }, take: 50,
+    }),
+  ]);
+  return <main className="min-h-screen pb-28 md:pb-10">
+    <div className="mx-auto max-w-6xl px-5 py-6 md:py-10">
+      <header className="flex items-center justify-between"><Link href="/" className="font-bold tracking-wide text-[var(--deep)]">TIKÉT</Link><div className="flex items-center gap-2"><Link aria-label="Notifications" href="/notifications" className="relative grid size-10 place-items-center rounded-full border border-[var(--line)] bg-white text-[var(--deep)]"><Bell size={18}/>{unread > 0 && <span className="absolute right-1 top-1 size-2 rounded-full bg-[var(--gold)]"/>}</Link><SignOutButton /></div></header>
+      <section className="mt-7 overflow-hidden rounded-[28px] bg-[var(--deep)] p-6 text-white shadow-lg md:mt-10 md:p-9">
+        <div className="flex flex-wrap items-start justify-between gap-5"><div><p className="text-xs font-bold tracking-[.2em] text-[var(--gold)]">YOUR TIKÉT</p><h1 className="serif mt-3 text-3xl md:text-4xl">Good day, {session.user.name.split(" ")[0]}</h1><p className="mt-2 text-sm text-[#d5e2dc]">Discover experiences worth remembering.</p></div><span className="rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold">Personal account</span></div>
+        <div className="mt-8 grid grid-cols-2 gap-4 border-t border-white/15 pt-5"><div><p className="text-xs text-[#c8d9d1]">Account</p><b className="mt-1 block">{session.user.name}</b></div><div><p className="text-xs text-[#c8d9d1]">Email</p><b className="mt-1 block truncate">{session.user.email}</b></div></div>
       </section>
-    </main>
-  );
+      <section className="mt-6 rounded-[26px] border-2 border-[var(--deep)] bg-white p-5 md:p-7"><div className="flex items-center justify-between gap-3"><div><p className="text-xs font-bold tracking-[.16em] text-[var(--forest)]">MY BOOKINGS</p><h2 className="serif mt-1 text-2xl text-[var(--deep)]">Up next</h2></div><Link href="#booking-history" className="text-sm font-semibold text-[var(--forest)]">All bookings</Link></div>{bookings.length?<div className="mt-4 grid gap-3 md:grid-cols-2">{bookings.map(booking=><article key={booking.id} className="rounded-2xl bg-[#f1f5f0] p-4"><div className="flex items-start justify-between gap-3"><div><p className="text-xs text-[var(--forest)]">{booking.reference}</p><h3 className="serif mt-1 text-lg text-[var(--deep)]">{booking.event.name}</h3></div><span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-[var(--deep)]">{booking.payments[0]?.status ?? booking.status.replaceAll("_"," ")}</span></div><p className="mt-2 text-sm text-[var(--muted)]">{booking.event.startsAt.toLocaleDateString("en",{dateStyle:"medium"})} · {booking.event.location}</p><p className="mt-2 text-xs text-[var(--muted)]">{booking.participants.length} ticket holder{booking.participants.length===1?"":"s"} · ETB {Number(booking.expectedAmount).toLocaleString()}</p><Link href={`/registrations/${booking.reference}`} className="mt-3 inline-block text-sm font-semibold text-[var(--forest)]">Booking details →</Link>{booking.participants.some(participant=>participant.ticket) && <p className="mt-2 text-xs font-semibold text-[#287044]">{booking.participants.filter(participant=>participant.ticket).length} ticket{booking.participants.filter(participant=>participant.ticket).length===1?"":"s"} available</p>}</article>)}</div>:<Link href="/events" className="mt-4 flex items-center gap-4 rounded-2xl bg-[#f1f5f0] p-4"><span className="grid size-14 shrink-0 place-items-center rounded-2xl border border-[var(--line)] bg-white text-[var(--forest)]"><CalendarDays/></span><span className="min-w-0 flex-1"><b className="block text-[var(--deep)]">Nothing booked yet</b><span className="mt-1 block text-sm text-[var(--muted)]">Discover an event or trip to get started.</span></span><ArrowRight className="text-[var(--forest)]" size={20}/></Link>}</section>
+      <section className="mt-6 grid gap-5 md:grid-cols-2"><Link href="/trips" className="group rounded-[26px] border-2 border-[var(--deep)] bg-white p-5 transition hover:shadow-md md:p-7"><div className="flex items-center justify-between"><h2 className="serif text-2xl text-[var(--deep)]">Explore trips</h2><Compass className="text-[var(--forest)]"/></div><div className="mt-4 rounded-2xl bg-[#f1f5f0] p-4 text-sm text-[var(--muted)]">Browse published journeys and gatherings from TIKÉT organizers.<span className="mt-2 block font-semibold text-[var(--forest)]">View trips →</span></div></Link><Link href="/charity" className="group rounded-[26px] border-2 border-[var(--deep)] bg-white p-5 transition hover:shadow-md md:p-7"><div className="flex items-center justify-between"><h2 className="serif text-2xl text-[var(--deep)]">Charity & community</h2><HeartHandshake className="text-[var(--forest)]"/></div><div className="mt-4 rounded-2xl bg-[#f1f5f0] p-4 text-sm text-[var(--muted)]">Find community activities and campaigns published on the platform.<span className="mt-2 block font-semibold text-[var(--forest)]">Explore activities →</span></div></Link></section>
+      <section className="mt-6 rounded-[26px] border border-[var(--line)] bg-white p-5 md:p-7"><p className="text-xs font-bold tracking-[.16em] text-[var(--forest)]">PAYMENTS</p><h2 className="serif mt-1 text-2xl text-[var(--deep)]">Payment history</h2>{bookings.some(booking=>booking.payments.length>0)?<div className="mt-4 divide-y divide-[var(--line)]">{bookings.flatMap(booking=>booking.payments.map(payment=><div key={payment.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><b className="block text-sm text-[var(--deep)]">{booking.event.name}</b><span className="mt-1 block text-xs text-[var(--muted)]">{booking.reference} · {payment.paymentMethod.name} · {payment.submittedAt.toLocaleDateString("en",{dateStyle:"medium"})}</span></div><span className="text-right"><b className="block text-sm text-[var(--deep)]">ETB {Number(payment.amount).toLocaleString()}</b><span className="text-xs text-[var(--muted)]">{payment.status.replaceAll("_"," ")}</span></span></div>))}</div>:<p className="mt-3 text-sm text-[var(--muted)]">Payments submitted for your account bookings will appear here.</p>}</section>
+      <section id="booking-history" className="mt-6 grid gap-5 lg:grid-cols-[1fr_1.3fr]"><div id="booking-lookup" className="rounded-[26px] border border-[var(--line)] bg-white p-5 md:p-7"><p className="text-xs font-bold tracking-[.16em] text-[var(--forest)]">HISTORICAL BOOKINGS</p><h2 className="serif mt-2 text-2xl text-[var(--deep)]">Find an older registration</h2><p className="mt-2 text-sm leading-6 text-[var(--muted)]">For older bookings that predate account ownership, enter the reference and booking phone number.</p><form action={recoverRegistration} className="mt-4 space-y-3"><input name="reference" required autoComplete="off" placeholder="Registration reference" className="h-11 w-full rounded-xl border border-[#dce2dc] px-3 font-mono text-sm"/><input name="phone" type="tel" required autoComplete="tel" placeholder="Booking phone number" className="h-11 w-full rounded-xl border border-[#dce2dc] px-3 text-sm"/>{recovery === "failed" && <p role="alert" className="rounded-lg bg-[#fbe8e5] p-3 text-sm text-[#a64239]">We couldn’t find a matching registration. Check both details and try again.</p>}<button className="w-full rounded-xl bg-[var(--forest)] px-4 py-3 text-sm font-semibold text-white">View historical booking</button></form></div>
+      <div><div className="flex items-end justify-between gap-3"><div><p className="text-xs font-bold tracking-[.16em] text-[var(--forest)]">DISCOVER</p><h2 className="serif mt-1 text-2xl text-[var(--deep)]">Coming up</h2></div><Link href="/events" className="text-sm font-semibold text-[var(--forest)]">All events →</Link></div>{events.length ? <div className="mt-4 grid gap-3 sm:grid-cols-2">{events.slice(0,4).map(event=><Link key={event.id} href={`/events/${event.slug}`} className="rounded-2xl border border-[var(--line)] bg-white p-4 transition hover:shadow-md"><p className="text-xs text-[var(--forest)]">{event.category.name} · {event.organization.name}</p><h3 className="serif mt-1 text-lg text-[var(--deep)]">{event.name}</h3><p className="mt-2 flex items-center gap-1 text-xs text-[var(--muted)]"><CalendarDays size={14}/>{event.startsAt.toLocaleDateString("en",{dateStyle:"medium"})}</p><p className="mt-1 flex items-center gap-1 text-xs text-[var(--muted)]"><MapPin size={14}/>{event.location}</p><b className="mt-3 block text-sm text-[var(--forest)]">{event.ticketCategories[0] && Number(event.ticketCategories[0].price)>0?`From ETB ${Number(event.ticketCategories[0].price).toLocaleString()}`:"Free"}</b></Link>)}</div>:<div className="mt-4 rounded-2xl border border-dashed border-[#cfd8d0] bg-white p-7 text-center"><TicketCheck className="mx-auto text-[var(--forest)]"/><p className="mt-3 font-semibold text-[var(--deep)]">Nothing to discover just yet</p><p className="mt-1 text-sm text-[var(--muted)]">Published upcoming events will appear here.</p></div>}</div></section>
+    </div><BottomNav />
+  </main>;
 }
+
+function BottomNav(){const items=[{href:"/dashboard",name:"Home",Icon:TicketCheck},{href:"/events",name:"Events",Icon:CalendarDays},{href:"/trips",name:"Trips",Icon:Compass},{href:"/charity",name:"Charity",Icon:HeartHandshake},{href:"/menu",name:"Menu",Icon:ArrowRight}];return <nav aria-label="Main navigation" className="fixed inset-x-3 bottom-[max(10px,env(safe-area-inset-bottom))] z-30 mx-auto grid max-w-xl grid-cols-5 rounded-2xl border border-[var(--gold)] bg-[var(--deep)] p-1.5 text-white shadow-[0_12px_35px_rgba(7,61,54,.3)] md:hidden">{items.map(({href,name,Icon})=><Link key={name} href={href} aria-current={name==="Home"?"page":undefined} className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-medium ${name==="Home"?"bg-[var(--gold)] text-[var(--deep)]":"text-white/80"}`}><Icon size={19}/>{name}</Link>)}</nav>}
