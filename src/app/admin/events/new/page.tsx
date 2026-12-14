@@ -17,6 +17,6 @@ export default async function NewPlatformEventPage({ searchParams }: { searchPar
     <p className="mt-8 text-xs font-bold tracking-[.18em] text-[var(--forest)]">PLATFORM EVENT</p>
     <h1 className="serif mt-2 text-4xl text-[var(--deep)]">Create event</h1>
     <p className="mt-2 text-sm text-[var(--muted)]">Create a draft, preview it, or publish it directly to TIKÉT.</p>
-    {categories.length ? <AdminEventForm categories={categories} error={error}/> : <p className="mt-6 rounded-xl bg-[#fff4d7] p-4 text-sm text-[#755913]">No event categories are available. Seed the event categories before creating events.</p>}
+    {categories.length ? <AdminEventForm categories={categories} error={error}/> : <p className="mt-6 rounded-xl bg-[#fff4d7] p-4 text-sm text-[#755913]">No platform event categories are configured. Apply pending database migrations with `npm run db:deploy`, then reload this page.</p>}
   </main>;
 }
