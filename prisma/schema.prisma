@@ -124,6 +124,7 @@ model User {
   accounts      Account[]
   memberships   OrganizationMember[]
   registrations Registration[]
+  savedActivities SavedActivity[]
   auditEntries  AuditLog[] @relation("AuditActor")
   notifications Notification[]
   organizationReviews OrganizationVerification[] @relation("OrganizationReviewer")
@@ -301,6 +302,7 @@ model Event {
   category             EventCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   ticketCategories     TicketCategory[]
   registrations        Registration[]
+  savedBy              SavedActivity[]
   approvals            EventApproval[]
   tickets              Ticket[]
   waitlist             WaitlistEntry[]
@@ -376,6 +378,17 @@ model Registration {
   @@index([userId, createdAt])
   @@index([eventId, status, createdAt])
   @@index([contactPhone])
+}
+
+model SavedActivity {
+  id        String   @id @default(cuid())
+  userId    String
+  eventId   String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  @@unique([userId, eventId])
+  @@index([userId, createdAt])
 }
 
 model RegistrationParticipant {

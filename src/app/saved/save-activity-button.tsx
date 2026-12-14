@@ -1,0 +1,5 @@
+"use client";
+import { useState, useTransition } from "react";
+import { Bookmark } from "lucide-react";
+import { toggleSavedActivity } from "./actions";
+export default function SaveActivityButton({eventId,initiallySaved=false}:{eventId:string;initiallySaved?:boolean}){const [saved,setSaved]=useState(initiallySaved);const [busy,startTransition]=useTransition();const [error,setError]=useState("");return <span className="inline-flex flex-col items-start"><button type="button" disabled={busy} aria-pressed={saved} onClick={()=>startTransition(async()=>{setError("");const result=await toggleSavedActivity(eventId);if(result.ok)setSaved(result.saved);else setError(result.message)})} className={`inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 text-sm font-semibold transition ${saved?"border-[var(--forest)] bg-[#edf5ef] text-[var(--forest)]":"border-[var(--line)] bg-white text-[var(--deep)]"}`}><Bookmark size={16} fill={saved?"currentColor":"none"}/>{busy?"Saving…":saved?"Saved":"Save"}</button>{error&&<small role="alert" className="mt-1 text-xs text-[var(--red)]">{error}</small>}</span>}
