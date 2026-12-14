@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { useFormStatus } from "react-dom";
 import { savePlatformEvent } from "./actions";
 
 type TicketValue = { name: string; description?: string | null; price: number; capacity: number };
@@ -43,6 +44,7 @@ export default function AdminEventForm({ categories, initial, error }: { categor
     payment: "Paid events need a provider, account holder, account number, and clear payment instructions.",
     "payment-url": "Enter a valid payment provider URL.",
     dates: "Check the booking window and event dates. Booking must close before the event starts.",
+    save: "We couldn't save or publish this event. Please try again. If it continues, check the server logs.",
   };
 
   function updateTicket(index: number, field: keyof TicketValue, value: string) {
@@ -98,14 +100,19 @@ export default function AdminEventForm({ categories, initial, error }: { categor
     </section>
 
     {error&&<p role="alert" className="rounded-xl bg-[#fbe8e5] p-3 text-sm text-[#a64239]">{messages[error]||"The event could not be saved. Check the information and try again."}</p>}
-    <div className="flex flex-wrap gap-3 border-t border-[var(--line)] pt-5">
-      <button name="intent" value="DRAFT" className="rounded-xl border border-[var(--line)] px-5 py-3 text-sm font-semibold text-[var(--deep)]">Save as draft</button>
-      <button name="intent" value="PREVIEW" className="rounded-xl border border-[var(--forest)] px-5 py-3 text-sm font-semibold text-[var(--forest)]">Save and preview</button>
-      <button name="intent" value="PUBLISH" className="rounded-xl bg-[var(--forest)] px-5 py-3 text-sm font-semibold text-white">Publish event</button>
-    </div>
+    <SubmitButtons/>
     <p className="text-xs leading-5 text-[var(--muted)]">Event times are entered and shown in East Africa Time (UTC+3). Publishing makes the event visible to users.</p>
     <Link href="/admin/events" className="inline-block text-sm font-semibold text-[var(--forest)]">Cancel</Link>
   </form>;
+}
+
+function SubmitButtons() {
+  const { pending } = useFormStatus();
+  return <div className="flex flex-wrap gap-3 border-t border-[var(--line)] pt-5">
+    <button name="intent" value="DRAFT" disabled={pending} className="rounded-xl border border-[var(--line)] px-5 py-3 text-sm font-semibold text-[var(--deep)] disabled:cursor-wait disabled:opacity-60">{pending ? "Saving…" : "Save as draft"}</button>
+    <button name="intent" value="PREVIEW" disabled={pending} className="rounded-xl border border-[var(--forest)] px-5 py-3 text-sm font-semibold text-[var(--forest)] disabled:cursor-wait disabled:opacity-60">{pending ? "Saving…" : "Save and preview"}</button>
+    <button name="intent" value="PUBLISH" disabled={pending} className="rounded-xl bg-[var(--forest)] px-5 py-3 text-sm font-semibold text-white disabled:cursor-wait disabled:opacity-60">{pending ? "Publishing…" : "Publish event"}</button>
+  </div>;
 }
 
 function Field(props: React.InputHTMLAttributes<HTMLInputElement> & { name: string; label: string }) {

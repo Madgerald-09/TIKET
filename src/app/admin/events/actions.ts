@@ -129,7 +129,9 @@ export async function savePlatformEvent(formData: FormData) {
 
   const location = [input.venue, input.city, input.address].filter(Boolean).join(", ");
   const capacity = ticketTypes.reduce((sum, ticket) => sum + ticket.capacity, 0);
-  const nextUrl = await withRlsTransaction(async tx => {
+  let nextUrl: string;
+  try {
+    nextUrl = await withRlsTransaction(async tx => {
     const category = await tx.eventCategory.findFirst({ where: { id: input.categoryId, isSystem: true, active: true, organizationId: null }, select: { id: true } });
     if (!category) throw new Error("The selected event category is unavailable.");
 
@@ -240,7 +242,11 @@ export async function savePlatformEvent(formData: FormData) {
     if (input.intent === "PREVIEW") return "/admin/events/" + event.id + "/preview";
     if (input.intent === "PUBLISH") return "/events/" + event.slug + "?published=1";
     return "/admin/events?notice=saved";
-  });
+    });
+  } catch (error) {
+    console.error("Failed to save or publish platform event", error);
+    redirect("/admin/events/new?error=save");
+  }
 
   revalidatePath("/");
   revalidatePath("/events");
