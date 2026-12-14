@@ -7,7 +7,7 @@ import { joinEventWaitlist, submitEventRegistration } from "./actions";
 
 type Category = { id: string; name: string; description: string | null; price: number; capacity: number; remaining: number };
 
-export default function RegistrationForm({ eventSlug, categories, idempotencyKey, currency, paymentMode, locale }: { eventSlug: string; categories: Category[]; idempotencyKey: string; currency: string; paymentMode: "FREE" | "PAID"; locale: Locale }) {
+export default function RegistrationForm({ eventSlug, categories, idempotencyKey, currency, locale }: { eventSlug: string; categories: Category[]; idempotencyKey: string; currency: string; locale: Locale }) {
   const [quantity, setQuantity] = useState(1);
   const [categoryId, setCategoryId] = useState(categories[0]?.id || "");
   const [error, setError] = useState("");
@@ -41,11 +41,11 @@ export default function RegistrationForm({ eventSlug, categories, idempotencyKey
     <p className="text-xs font-semibold uppercase tracking-wider text-[var(--forest)]">{translate(locale,"regContact")}</p>
     <Field name="contactName" label={translate(locale,"fullName")} required/><Field name="phone" label={translate(locale,"phone")} type="tel" required placeholder="+251 9..."/><Field name="email" label={translate(locale,"emailOptional")} type="email"/>
     <div><p className="mb-2 text-sm font-semibold text-[#4b5750]">{translate(locale,"ticketHolders")}</p><div className="space-y-2">{Array.from({length:quantity},(_,index)=><label key={index} className="block text-xs text-[var(--muted)]">{am?"ቲኬት":"Ticket"} {index+1}<input name="participantName" required minLength={2} maxLength={120} placeholder={am?"በቲኬቱ ላይ የሚታይ ሙሉ ስም":"Full name on ticket"} className="mt-1 h-10 w-full rounded-lg border border-[#dce2dc] px-3 text-sm text-[var(--charcoal)]"/></label>)}</div></div>
-    {selected&&<div className="flex justify-between border-t border-[var(--line)] pt-3 text-sm"><span className="text-[var(--muted)]">{translate(locale,"totalDue")}</span><b className="text-[var(--deep)]">{paymentMode==="FREE"?translate(locale,"freeEvent"):`${currency} ${(selected.price*quantity).toLocaleString(locale==="am"?"am-ET":"en")}`}</b></div>}
-    {paymentMode==="PAID"&&<p className="rounded-lg bg-[#f5f2e9] p-3 text-xs leading-5 text-[#5b6257]">{translate(locale,"directPayment")} {translate(locale,"receiptNotConfirm")}</p>}
+    {selected&&<div className="flex justify-between border-t border-[var(--line)] pt-3 text-sm"><span className="text-[var(--muted)]">{translate(locale,"totalDue")}</span><b className="text-[var(--deep)]">{selected.price===0?translate(locale,"freeEvent"):`${currency} ${(selected.price*quantity).toLocaleString(locale==="am"?"am-ET":"en")}`}</b></div>}
+    {selected&&selected.price>0&&<p className="rounded-lg bg-[#f5f2e9] p-3 text-xs leading-5 text-[#5b6257]">{translate(locale,"directPayment")} {translate(locale,"receiptNotConfirm")}</p>}
     {error&&<p role="alert" className="rounded-lg bg-[#fbe8e5] p-3 text-sm text-[#a64239]">{error}</p>}{waitlistMessage&&<p role="status" className="rounded-lg bg-[#e2f2e7] p-3 text-sm text-[#287044]">{waitlistMessage}</p>}
     {soldOut&&<p className="text-sm font-semibold text-[#a64239]">{translate(locale,"soldOut")}</p>}
-    {!soldOut&&<button disabled={busy||!selected} className="w-full rounded-lg bg-[var(--forest)] px-4 py-3 font-semibold text-white disabled:opacity-50">{busy?translate(locale,"submitting"):paymentMode==="FREE"?translate(locale,"bookNow"):translate(locale,"continue")} →</button>}
+    {!soldOut&&<button disabled={busy||!selected} className="w-full rounded-lg bg-[var(--forest)] px-4 py-3 font-semibold text-white disabled:opacity-50">{busy?translate(locale,"submitting"):selected?.price===0?translate(locale,"bookNow"):translate(locale,"continue")} →</button>}
   </form>{soldOut&&<WaitlistForm eventSlug={eventSlug} categoryId={categoryId} quantity={quantity} action={joinWaitlist} busy={busy} locale={locale}/>}</div>;
 }
 

@@ -75,7 +75,7 @@ export async function submitEventRegistration(formData: FormData) {
 
       const reference = `TK-${new Date().getFullYear()}-${randomBytes(12).toString("hex").toUpperCase()}`;
       let checkout: ReturnType<typeof calculateEventCheckout>;
-      try { checkout = calculateEventCheckout({ paymentMode: event.paymentMode, unitPrice: Number(category.price), quantity: input.participantNames.length }); }
+      try { checkout = calculateEventCheckout({ unitPrice: Number(category.price), quantity: input.participantNames.length }); }
       catch (error) { throw new RegistrationError(error instanceof Error ? error.message : "Invalid ticket price or quantity."); }
       const { amount, free } = checkout;
       if (input.participantNames.length > event.maxTicketsPerUser) throw new RegistrationError(`You can book up to ${event.maxTicketsPerUser} tickets for this event.`);

@@ -34,10 +34,10 @@ export async function submitPaymentProof(formData: FormData) {
   try {
     const registration = await prisma.registration.findUnique({
       where: { reference: input.reference },
-      include: { event: { select: { registrationDeadline: true, paymentMode: true, currency: true } } },
+      include: { event: { select: { registrationDeadline: true, currency: true } } },
     });
     if (!registration || registration.contactPhone !== normalizedPhone) return { ok: false as const, message: "The reference and phone number do not match." };
-    if (registration.event.paymentMode !== "PAID") return { ok: false as const, message: "This free event does not accept payments." };
+    if (Number(registration.expectedAmount) <= 0) return { ok: false as const, message: "Free ticket bookings do not accept payments." };
     if (!["AWAITING_PAYMENT", "PAYMENT_PENDING"].includes(registration.status)) return { ok: false as const, message: "This registration can no longer accept payment proof." };
     if (registration.event.registrationDeadline <= new Date()) return { ok: false as const, message: "The event registration deadline has passed." };
     if (registration.reservationExpiresAt && registration.reservationExpiresAt <= new Date()) return { ok: false as const, message: "Your payment reservation expired. Contact TIKÉT support." };

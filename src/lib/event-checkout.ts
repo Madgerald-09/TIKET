@@ -8,11 +8,10 @@ export type CheckoutMethod = {
   currency: string;
 };
 
-export function calculateEventCheckout(input: { paymentMode: "FREE" | "PAID"; unitPrice: number; quantity: number }) {
+export function calculateEventCheckout(input: { paymentMode?: "FREE" | "PAID"; unitPrice: number; quantity: number }) {
   if (!Number.isFinite(input.unitPrice) || !Number.isInteger(input.quantity) || input.quantity < 1) throw new Error("Invalid ticket price or quantity.");
-  if (input.paymentMode === "FREE" && input.unitPrice !== 0) throw new Error("Free events cannot have paid ticket types.");
-  if (input.paymentMode === "PAID" && input.unitPrice <= 0) throw new Error("Paid events must have a positive ticket price.");
-  return { free: input.paymentMode === "FREE", amount: input.unitPrice * input.quantity };
+  if (input.unitPrice < 0) throw new Error("Ticket price cannot be negative.");
+  return { free: input.unitPrice === 0, amount: input.unitPrice * input.quantity };
 }
 
 export function snapshotPaymentDestination(method: CheckoutMethod) {

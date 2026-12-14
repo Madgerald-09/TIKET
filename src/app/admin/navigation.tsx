@@ -34,6 +34,7 @@ const items = [
 
 export default function AdminNavigation({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const creatingEvent = pathname === "/admin/events/new";
   const isActive = (href: string) =>
     href === "/admin" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
 
@@ -59,7 +60,12 @@ export default function AdminNavigation({ children }: { children: React.ReactNod
             </Link>
             <Link
               href="/admin/events/new"
-              className="rounded-lg bg-[var(--forest)] px-3 py-2 text-sm font-semibold text-white transition hover:bg-[var(--deep)]"
+              aria-current={creatingEvent ? "page" : undefined}
+              className={`rounded-lg px-3 py-2 text-sm font-semibold text-white transition ${
+                creatingEvent
+                  ? "bg-[var(--deep)] shadow-inner ring-2 ring-[var(--gold)]"
+                  : "bg-[var(--forest)] hover:bg-[var(--deep)]"
+              }`}
             >
               Create event
             </Link>

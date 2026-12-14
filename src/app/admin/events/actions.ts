@@ -33,7 +33,6 @@ const inputSchema = z.object({
   maxTicketsPerUser: z.coerce.number().int().min(1).max(100),
   contactInfo: z.string().trim().max(250).optional().default(""),
   terms: z.string().trim().max(5000).optional().default(""),
-  paymentMode: z.enum(["FREE", "PAID"]),
   currency: z.enum(["ETB", "USD", "EUR", "GBP"]),
   ticketName: z.array(z.string()),
   ticketDescription: z.array(z.string()),
@@ -90,9 +89,8 @@ export async function savePlatformEvent(formData: FormData) {
   }));
   const ticketTypes = ticketResults.flatMap(result => result.success ? [result.data] : []);
   if (ticketResults.length < 1 || ticketResults.length > 10 || ticketTypes.length !== ticketResults.length) redirect("/admin/events/new?error=tickets");
-  if (input.paymentMode === "FREE" && ticketTypes.some(ticket => ticket.price !== 0)) redirect("/admin/events/new?error=free-price");
-  if (input.paymentMode === "PAID" && ticketTypes.some(ticket => ticket.price <= 0)) redirect("/admin/events/new?error=paid-price");
-  if (input.paymentMode === "PAID" && (!input.paymentProvider || !input.accountHolder || !input.accountNumber || input.paymentInstructions.length < 10)) redirect("/admin/events/new?error=payment");
+  const paymentMode = ticketTypes.some(ticket => ticket.price > 0) ? "PAID" : "FREE";
+  if (paymentMode === "PAID" && (!input.paymentProvider || !input.accountHolder || !input.accountNumber || input.paymentInstructions.length < 10)) redirect("/admin/events/new?error=payment");
   if (input.externalUrl && !z.url().safeParse(input.externalUrl).success) redirect("/admin/events/new?error=payment-url");
 
   const startsAt = parseAddisDate(input.startsAt);
@@ -172,7 +170,7 @@ export async function savePlatformEvent(formData: FormData) {
       city: input.city,
       address: input.address || null,
       capacity,
-      paymentMode: input.paymentMode,
+      paymentMode,
       currency: input.currency,
       contactInfo: input.contactInfo || null,
       terms: input.terms || null,
@@ -197,7 +195,7 @@ export async function savePlatformEvent(formData: FormData) {
       else await tx.ticketCategory.create({ data: { eventId: event.id, name: ticket.name, ...data } });
     }
 
-    if (input.paymentMode === "PAID") {
+    if (paymentMode === "PAID") {
       const current = priorMethods[0];
       const methodData = {
         name: input.paymentProvider,
@@ -224,7 +222,7 @@ export async function savePlatformEvent(formData: FormData) {
       startsAt: startsAt.toISOString(), endsAt: endsAt?.toISOString() || null,
       registrationOpensAt: opensAt?.toISOString() || null, registrationDeadline: closesAt.toISOString(),
       location, venue: input.venue, city: input.city, address: input.address, capacity,
-      paymentMode: input.paymentMode, currency: input.currency, ticketTypes: ticketTypes.map(ticket => ({ ...ticket })),
+      paymentMode, currency: input.currency, ticketTypes: ticketTypes.map(ticket => ({ ...ticket })),
     };
     if (input.intent === "PUBLISH") {
       await tx.eventApproval.create({ data: { eventId: event.id, submittedBy: actor.id, reviewedById: actor.id, status: "APPROVED", snapshot: snapshot as Prisma.InputJsonValue, reviewedAt: now } });
@@ -236,10 +234,12 @@ export async function savePlatformEvent(formData: FormData) {
         action: input.intent === "PUBLISH" ? "PLATFORM_EVENT_PUBLISHED" : eventId ? "PLATFORM_EVENT_UPDATED" : "PLATFORM_EVENT_DRAFT_CREATED",
         targetType: "Event",
         targetId: event.id,
-        metadata: { slug: event.slug, paymentMode: input.paymentMode } as Prisma.InputJsonValue,
+        metadata: { slug: event.slug, paymentMode } as Prisma.InputJsonValue,
       },
     });
-    return input.intent === "PREVIEW" ? "/admin/events/" + event.id + "/preview" : "/admin/events?notice=" + (input.intent === "PUBLISH" ? "published" : "saved");
+    if (input.intent === "PREVIEW") return "/admin/events/" + event.id + "/preview";
+    if (input.intent === "PUBLISH") return "/events/" + event.slug + "?published=1";
+    return "/admin/events?notice=saved";
   });
 
   revalidatePath("/");

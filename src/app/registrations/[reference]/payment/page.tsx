@@ -11,9 +11,9 @@ export default async function PaymentInstructionsPage({ params }: { params: Prom
   const { reference } = await params;
   const registration = await withDatabaseContext({ registrationReference: reference }, () => prisma.registration.findUnique({
     where: { reference },
-    include: { event: { select: { name: true, startsAt: true, location: true, currency: true, paymentMode: true } }, payments: { orderBy: { submittedAt: "desc" }, take: 1, select: { status: true, destinationSnapshot: true } }, paymentMethod: true },
+    include: { event: { select: { name: true, startsAt: true, location: true, currency: true } }, payments: { orderBy: { submittedAt: "desc" }, take: 1, select: { status: true, destinationSnapshot: true } }, paymentMethod: true },
   }));
-  if (!registration || registration.event.paymentMode === "FREE") notFound();
+  if (!registration || Number(registration.expectedAmount) <= 0) notFound();
   const destination = (registration.paymentDestinationSnapshot ?? registration.payments[0]?.destinationSnapshot ?? registration.paymentMethod) as Destination | null;
   const canSubmit = registration.status === "AWAITING_PAYMENT" || registration.payments[0]?.status === "MORE_INFO_REQUESTED";
   return <main className="mx-auto min-h-screen max-w-3xl px-5 py-8 pb-12"><Link href={`/registrations/${reference}`} className="text-sm font-semibold text-[var(--forest)]">← Booking status</Link><p className="mt-8 text-xs font-bold tracking-[.15em] text-[var(--forest)]">PAYMENT INSTRUCTIONS</p><h1 className="serif mt-2 text-3xl text-[var(--deep)]">How to pay</h1><p className="mt-2 text-sm text-[var(--muted)]">Follow these instructions to complete your payment.</p><div className="mt-5 rounded-2xl border border-[var(--line)] bg-white p-5"><p className="font-semibold text-[var(--deep)]">{registration.event.name}</p><p className="mt-1 text-sm text-[var(--muted)]">Booking reference · {registration.reference}</p><div className="mt-4 flex justify-between border-t border-[var(--line)] pt-3"><span className="text-sm text-[var(--muted)]">Exact amount due</span><b className="text-lg text-[var(--forest)]">{destination?.currency || registration.event.currency} {Number(registration.expectedAmount).toLocaleString()}</b></div></div>
