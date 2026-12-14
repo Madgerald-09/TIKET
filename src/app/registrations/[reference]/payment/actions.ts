@@ -21,6 +21,12 @@ const inputSchema = z.object({
   notes: z.string().trim().max(1000).optional().or(z.literal("")),
 });
 
+const clarificationSchema = z.object({
+  reference: z.string().regex(/^TK-\d{4}-[A-F0-9]{24}$/),
+  phone: z.string().trim().min(7).max(32),
+  message: z.string().trim().max(1000).optional().or(z.literal("")),
+});
+
 export async function submitPaymentProof(formData: FormData) {
   const parsed = inputSchema.safeParse(Object.fromEntries(formData));
   const proof = formData.get("proof");
@@ -114,4 +120,80 @@ export async function submitPaymentProof(formData: FormData) {
     throw error;
   }
   });
+}
+
+export async function submitPaymentClarification(formData: FormData) {
+  const parsed = clarificationSchema.safeParse(Object.fromEntries(formData));
+  const attachment = formData.get("attachment");
+  const hasAttachment = attachment instanceof File && attachment.size > 0;
+  if (!parsed.success) return { ok: false as const, message: "Check the booking details and try again." };
+  if (!parsed.data.message && !hasAttachment) return { ok: false as const, message: "Write a reply or attach an image or document." };
+
+  const session = await getCurrentSession();
+  if (!session || session.user.banned || !session.user.emailVerified) return { ok: false as const, message: "Sign in with the account used for this booking to reply." };
+
+  const input = parsed.data;
+  const phone = input.phone.replace(/[\s()-]/g, "");
+  const context = { actorId: session.user.id, registrationReference: input.reference };
+  const registration = await withDatabaseContext(context, () => prisma.registration.findFirst({
+    where: { reference: input.reference, userId: session.user.id, contactPhone: phone },
+    include: { payments: { orderBy: { submittedAt: "desc" }, take: 1, select: { id: true, status: true } } },
+  }));
+  const latestPayment = registration?.payments[0];
+  if (!registration || !latestPayment || latestPayment.status !== "MORE_INFO_REQUESTED") {
+    return { ok: false as const, message: "There is no open information request for this booking." };
+  }
+
+  const rateLimited = await withDatabaseContext(context, () => withRlsTransaction(async tx =>
+    !await consumeRateLimit(tx, `payment-clarification:${latestPayment.id}`, 10, 3600),
+  ));
+  if (rateLimited) return { ok: false as const, message: "Too many replies were sent. Please try again later." };
+
+  let stored: Awaited<ReturnType<typeof storePaymentProof>> | undefined;
+  try {
+    if (hasAttachment) stored = await storePaymentProof(attachment);
+    await withDatabaseContext({ ...context, ...(stored ? { proofObjectKey: stored.objectKey } : {}) }, () => withRlsTransaction(async tx => {
+      await tx.$queryRaw`SELECT "id" FROM "Registration" WHERE "id" = ${registration.id} FOR UPDATE`;
+      const current = await tx.registration.findUnique({ where: { id: registration.id }, include: { payments: { orderBy: { submittedAt: "desc" }, take: 1, select: { id: true, status: true } } } });
+      const payment = current?.payments[0];
+      if (!current || current.userId !== session.user.id || current.contactPhone !== phone || !payment || payment.id !== latestPayment.id || payment.status !== "MORE_INFO_REQUESTED") {
+        throw new Error("This information request has already changed. Refresh the booking and try again.");
+      }
+
+      await tx.paymentClarification.create({ data: {
+        paymentId: payment.id,
+        userId: session.user.id,
+        message: input.message || null,
+        ...(stored ? { objectKey: stored.objectKey, originalName: stored.originalName, contentType: stored.contentType, sizeBytes: stored.sizeBytes } : {}),
+      } });
+      await tx.auditLog.create({ data: { organizationId: current.organizationId, action: "PAYMENT_CLARIFICATION_SUBMITTED", targetType: "Payment", targetId: payment.id, metadata: { registrationId: current.id, hasMessage: Boolean(input.message), hasAttachment: Boolean(stored) } } });
+      await notifyPlatformAdministrators(tx, current.organizationId, {
+        type: "PAYMENT_PROOF",
+        title: "Attendee replied to a payment request",
+        body: `An attendee replied to the information request for booking ${current.reference}.`,
+        href: "/admin/payments?status=needs-info",
+        data: { reference: current.reference, paymentId: payment.id },
+      });
+      await createNotifications(tx, [session.user.id], {
+        organizationId: current.organizationId,
+        type: "PAYMENT_PROOF",
+        title: "Reply sent to the administrator",
+        body: "Your response to the payment information request is waiting for review.",
+        href: `/registrations/${current.reference}`,
+        data: { reference: current.reference, paymentId: payment.id },
+      });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
+
+    revalidatePath("/bookings");
+    revalidatePath(`/registrations/${input.reference}`);
+    revalidatePath(`/registrations/${input.reference}/payment`);
+    revalidatePath("/admin/payments");
+    return { ok: true as const };
+  } catch (error) {
+    if (stored) await deletePrivateObject(stored.objectKey).catch(() => undefined);
+    if (error instanceof Error && /information request has already changed/.test(error.message)) return { ok: false as const, message: error.message };
+    if (error instanceof Error && /10 MB|valid JPG/.test(error.message)) return { ok: false as const, message: error.message };
+    console.error("Payment clarification submission failed", error instanceof Error ? error.name : "Unknown error");
+    return { ok: false as const, message: "We could not send your response. Please try again." };
+  }
 }

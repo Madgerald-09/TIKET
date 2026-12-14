@@ -146,6 +146,7 @@ model User {
   refundsAuthorized Refund[] @relation("RefundAuthorizer")
   checkIns      QRCheckIn[]
   paymentDecisions PaymentVerificationDecision[]
+  paymentClarifications PaymentClarification[]
   refundDecisions RefundHistory[]
   ticketChanges TicketStatusHistory[]
   offlineScans OfflineCheckInRecord[]
@@ -498,6 +499,7 @@ model Payment {
   proofs                PaymentProof[]
   refunds               Refund[]
   decisions             PaymentVerificationDecision[]
+  clarifications        PaymentClarification[]
   @@unique([organizationId, paymentMethodId, transactionReference])
   @@index([organizationId, status, submittedAt])
   @@index([registrationId, status])
@@ -514,6 +516,22 @@ model PaymentVerificationDecision {
   actor     User     @relation(fields: [actorId], references: [id], onDelete: Restrict)
   @@index([paymentId, createdAt])
   @@index([actorId, createdAt])
+}
+
+model PaymentClarification {
+  id           String   @id @default(cuid())
+  paymentId    String
+  userId       String
+  message      String?  @db.VarChar(1000)
+  objectKey    String?  @unique
+  originalName String?
+  contentType  String?
+  sizeBytes    Int?
+  createdAt    DateTime @default(now())
+  payment      Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([paymentId, createdAt])
+  @@index([userId, createdAt])
 }
 
 model PaymentProof {

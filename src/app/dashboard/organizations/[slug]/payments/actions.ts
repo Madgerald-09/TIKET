@@ -44,8 +44,12 @@ export async function decidePayment(formData: FormData): Promise<never> {
   try {
     result = await withExplicitRlsTransaction({ actorId }, async tx => {
       await tx.$queryRaw`SELECT "id" FROM "Registration" WHERE "id" = ${payment.registrationId} FOR UPDATE`;
-      const current = await tx.payment.findUnique({ where: { id: paymentId }, include: { registration: { include: { participants: true } } } });
-      if (!current || current.status !== "PENDING") return "already-reviewed";
+      const current = await tx.payment.findUnique({ where: { id: paymentId }, include: { registration: { include: { participants: true } }, clarifications: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } } } });
+      if (!current) return "already-reviewed";
+      if (current.status === "MORE_INFO_REQUESTED") {
+        const latestReply = current.clarifications[0];
+        if (!latestReply || !current.reviewedAt || latestReply.createdAt <= current.reviewedAt) return "already-reviewed";
+      } else if (current.status !== "PENDING") return "already-reviewed";
       if (Number(current.amount) !== Number(current.registration.expectedAmount)) return "amount-mismatch";
       if ((decision === "REJECTED" || decision === "MORE_INFO_REQUESTED") && !note) return "note-required";
 

@@ -48,6 +48,7 @@ export default async function AdminPaymentQueue({ searchParams }: { searchParams
         paymentMethod: { select: { name: true } },
         proofs: { select: { id: true, objectKey: true, originalName: true, sizeBytes: true } },
         verifier: { select: { name: true } },
+        clarifications: { orderBy: { createdAt: "asc" }, include: { user: { select: { name: true } } } },
       },
       orderBy: filter === "history" ? { reviewedAt: "desc" } : { submittedAt: "asc" },
       take: 50,
@@ -58,6 +59,7 @@ export default async function AdminPaymentQueue({ searchParams }: { searchParams
     payment,
     destination: destination(payment.destinationSnapshot),
     proofs: await Promise.all(payment.proofs.map(async proof => ({ ...proof, url: await getPrivateDownloadUrl(proof.objectKey, proof.originalName) }))),
+    clarifications: await Promise.all(payment.clarifications.map(async reply => ({ ...reply, url: reply.objectKey ? await getPrivateDownloadUrl(reply.objectKey, reply.originalName || "attachment") : null }))),
   })));
   const resultMessages: Record<string, { tone: "success" | "warning" | "error"; text: string }> = {
     approved: { tone: "success", text: "Payment approved. Tickets have been issued and the attendee has been notified." },
@@ -121,9 +123,11 @@ export default async function AdminPaymentQueue({ searchParams }: { searchParams
       </div>
 
       <div className="mt-4 space-y-4">
-        {records.map(({ payment, proofs, destination: recipient }) => {
+        {records.map(({ payment, proofs, clarifications, destination: recipient }) => {
           const needsInfo = payment.status === "MORE_INFO_REQUESTED";
           const reviewed = payment.status === "APPROVED" || payment.status === "REJECTED";
+          const latestReply = clarifications.at(-1);
+          const hasReply = Boolean(latestReply && payment.reviewedAt && latestReply.createdAt > payment.reviewedAt);
           const currency = recipient.currency || payment.registration.event.currency;
           const statusClass = payment.status === "APPROVED" ? "bg-[#eaf5ed] text-[#176342]" : payment.status === "REJECTED" ? "bg-[#fff0ee] text-[#963c35]" : needsInfo ? "bg-[#fff7df] text-[#7a5f16]" : "bg-[#fff7df] text-[#7a5f16]";
           return <article key={payment.id} className="overflow-hidden rounded-3xl border border-[var(--line)] bg-white shadow-sm">
@@ -147,6 +151,7 @@ export default async function AdminPaymentQueue({ searchParams }: { searchParams
                   {payment.verifier && <Detail label="Reviewed by" value={payment.verifier.name}/>}
                 </dl>
                 {needsInfo && payment.verificationNote && <p className="mt-4 rounded-xl border border-[#ead9a6] bg-[#fffbef] p-3 text-sm leading-5 text-[#72591a]"><b>Information requested:</b> {payment.verificationNote}</p>}
+                {clarifications.length > 0 && <div className="mt-4 space-y-2"><h3 className="text-xs font-bold uppercase tracking-[.12em] text-[var(--muted)]">Attendee replies</h3>{clarifications.map(reply => <div key={reply.id} className="rounded-xl border border-[#d9e6ee] bg-[#f4f9fc] p-3"><p className="text-xs font-semibold text-[#365d7d]">{reply.user.name} · {reply.createdAt.toLocaleString("en", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Addis_Ababa" })}</p>{reply.message && <p className="mt-2 whitespace-pre-wrap text-sm leading-5 text-[var(--deep)]">{reply.message}</p>}{reply.url && <a href={reply.url} target="_blank" rel="noreferrer" className="mt-2 inline-flex rounded-lg border border-[#cbd8e0] bg-white px-3 py-2 text-xs font-semibold text-[#365d7d]">View {reply.originalName || "attachment"} ↗</a>}</div>)}</div>}
               </div>
 
               <aside className="rounded-2xl border border-[var(--line)] bg-[#f8faf7] p-4">
@@ -158,8 +163,10 @@ export default async function AdminPaymentQueue({ searchParams }: { searchParams
               </aside>
             </div>
 
-            {needsInfo
-              ? <div className="border-t border-[#ead9a6] bg-[#fffbef] px-5 py-4 text-sm leading-5 text-[#72591a] md:px-6"><b>Waiting for the attendee.</b> New proof can be reviewed after they resubmit it.</div>
+            {needsInfo && !hasReply
+              ? <div className="border-t border-[#ead9a6] bg-[#fffbef] px-5 py-4 text-sm leading-5 text-[#72591a] md:px-6"><b>Waiting for the attendee.</b> Their reply or attachment will appear here when they send it.</div>
+              : needsInfo
+                ? <PaymentDecisionForm paymentId={payment.id} scope="platform"/>
               : reviewed
                 ? <div className="border-t border-[var(--line)] px-5 py-3 text-xs text-[var(--muted)] md:px-6">Reviewed {payment.reviewedAt?.toLocaleString("en", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Addis_Ababa" }) || ""}{payment.verificationNote ? ` · ${payment.verificationNote}` : ""}</div>
                 : <PaymentDecisionForm paymentId={payment.id} scope="platform"/>}
