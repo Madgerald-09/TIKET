@@ -89,7 +89,7 @@ export async function savePlatformEvent(formData: FormData) {
   }));
   const ticketTypes = ticketResults.flatMap(result => result.success ? [result.data] : []);
   if (ticketResults.length < 1 || ticketResults.length > 10 || ticketTypes.length !== ticketResults.length) redirect("/admin/events/new?error=tickets");
-  const paymentMode = ticketTypes.some(ticket => ticket.price > 0) ? "PAID" : "FREE";
+  const paymentMode: "PAID" | "FREE" = ticketTypes.some(ticket => ticket.price > 0) ? "PAID" : "FREE";
   if (paymentMode === "PAID" && (!input.paymentProvider || !input.accountHolder || !input.accountNumber || input.paymentInstructions.length < 10)) redirect("/admin/events/new?error=payment");
   if (input.externalUrl && !z.url().safeParse(input.externalUrl).success) redirect("/admin/events/new?error=payment-url");
 
