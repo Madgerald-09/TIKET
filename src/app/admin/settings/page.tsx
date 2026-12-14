@@ -22,7 +22,7 @@ export default async function SystemSettingsPage() {
     <form action={savePlatformSettings} className="mt-7 grid gap-3 rounded-xl border border-[var(--line)] bg-white p-5">
       <label className="text-sm">{translate(locale, "siteName")}<input name="siteName" required defaultValue={values.get("siteName") || "TIKÉT"} className="mt-1 block w-full rounded-lg border border-[#dce2dc] px-3 py-2"/></label>
       <label className="text-sm">{translate(locale, "supportEmail")}<input name="supportEmail" type="email" defaultValue={values.get("supportEmail") || ""} className="mt-1 block w-full rounded-lg border border-[#dce2dc] px-3 py-2"/></label>
-      <fieldset className="rounded-lg border border-[var(--line)] p-3">
+      <fieldset id="language" className="rounded-lg border border-[var(--line)] p-3">
         <legend className="px-1 text-sm font-semibold">{translate(locale, "languageSettings")}</legend>
         <label className="text-sm">{translate(locale, "defaultLanguage")}<select name="defaultLocale" defaultValue={defaultLocale} className="mt-1 block w-full rounded-lg border border-[#dce2dc] px-3 py-2"><option value="am">አማርኛ — Amharic</option><option value="en">English</option></select></label>
         <p className="mt-2 text-xs leading-5 text-[var(--muted)]">{translate(locale, "defaultLanguageExplanation")}</p>

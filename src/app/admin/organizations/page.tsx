@@ -30,7 +30,7 @@ export default async function OrganizationReviewPage({ searchParams }: { searchP
   return (
     <main className="mx-auto min-h-screen max-w-6xl px-5 py-10">
       <header className="flex items-center justify-between">
-        <Link href="/dashboard" className="font-bold text-[var(--deep)]">TIKÉT · Platform administration</Link>
+        <Link href="/admin" className="font-bold text-[var(--deep)]">TIKÉT · Platform administration</Link>
         <span className="rounded-full bg-[#fff4d7] px-3 py-1 text-xs font-bold text-[#866314]">SUPER ADMIN</span>
       </header>
       <p className="mt-12 text-xs font-bold tracking-[.18em] text-[var(--forest)]">TRUST AND SAFETY</p>

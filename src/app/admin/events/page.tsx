@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export default async function PlatformEventsPage({ searchParams }: { searchParams: Promise<{ type?: string; notice?: string }> }) {
   try { await requireSystemAdministrator(); } catch { redirect("/login"); }
   const { type = "all", notice } = await searchParams;
-  const categoryName = type === "trips" ? { contains: "trip" } : type === "charity" ? { contains: "charity" } : undefined;
+  const categoryName = type === "trips" ? { contains: "trip", mode: "insensitive" as const } : type === "charity" ? { contains: "charity", mode: "insensitive" as const } : undefined;
   const events = await prisma.event.findMany({
     where: { organizationId: PLATFORM_ORGANIZATION_ID, ...(categoryName ? { category: { name: categoryName } } : {}) },
     include: { category: { select: { name: true } }, ticketCategories: { where: { active: true }, orderBy: { price: "asc" }, take: 1 } },
