@@ -4,12 +4,15 @@ import { ArrowRight, CalendarDays, TicketCheck, CreditCard, Users, Settings2, Cl
 import { requireSystemAdministrator } from "@/lib/authorization";
 import { PLATFORM_ORGANIZATION_ID } from "@/lib/platform";
 import { prisma } from "@/lib/prisma";
+import { getRequestLocale } from "@/lib/locale";
+import { translate } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
 
 export default async function PlatformAdminPage() {
   let actor: Awaited<ReturnType<typeof requireSystemAdministrator>>;
   try { actor = await requireSystemAdministrator(); } catch { redirect("/dashboard"); }
+  const locale = await getRequestLocale();
   const [eventCount,userCount,unread,pendingPayments,bookingCount,confirmedBookings,supportRequests] = await Promise.all([
     prisma.event.count({ where: { organizationId: PLATFORM_ORGANIZATION_ID, archivedAt: null } }),
     prisma.user.count(),
@@ -20,23 +23,23 @@ export default async function PlatformAdminPage() {
     prisma.supportRequest.count({ where: { status: { not: "RESOLVED" } } }),
   ]);
   const sections = [
-    { href: "/admin", title: "Overview", description: "Platform activity and current work.", icon: ShieldCheck },
-    { href: "/admin/events", title: "Events", description: "Create, preview, publish, edit and archive platform events.", count: eventCount, icon: CalendarDays },
-    { href: "/admin/bookings", title: "Bookings", description: "Review bookings and their account ownership.", count: bookingCount, icon: TicketCheck },
-    { href: "/admin/payments", title: "Payment verification", description: "Check payment evidence and approve or reject it manually.", count: pendingPayments, icon: CreditCard },
-    { href: "/admin/events?type=trips", title: "Trips", description: "Manage trip events and their bookings.", icon: Compass },
-    { href: "/admin/events?type=charity", title: "Charity", description: "Manage charity and community events.", icon: HeartHandshake },
-    { href: "/admin/users", title: "Users", description: "Review user accounts and access.", count: userCount, icon: Users },
-    { href: "/admin/payment-settings", title: "Payment settings", description: "Manage event-specific payment destinations.", icon: WalletCards },
-    { href: "/admin/settings#language", title: "Language settings", description: "Set the default language for visitors.", icon: Languages },
-    { href: "/admin/settings", title: "Platform settings", description: "Manage public site details and support contact.", icon: Settings2 },
-    { href: "/admin/audit", title: "Audit history", description: "Review privileged actions recorded by the platform.", icon: ClipboardList },
-    { href: "/admin/support", title: "Support", description: "Reply to user help requests.", count: supportRequests, icon: CircleHelp },
+    { href: "/admin", title: translate(locale, "overview"), description: locale === "am" ? "የመድረኩ እንቅስቃሴ እና አሁን ያሉ ስራዎች።" : "Platform activity and current work.", icon: ShieldCheck },
+    { href: "/admin/events", title: translate(locale, "events"), description: translate(locale, "createEvents"), count: eventCount, icon: CalendarDays },
+    { href: "/admin/bookings", title: translate(locale, "bookings"), description: translate(locale, "reviewBookings"), count: bookingCount, icon: TicketCheck },
+    { href: "/admin/payments", title: translate(locale, "paymentVerification"), description: translate(locale, "checkPayments"), count: pendingPayments, icon: CreditCard },
+    { href: "/admin/events?type=trips", title: translate(locale, "trips"), description: translate(locale, "manageTrips"), icon: Compass },
+    { href: "/admin/events?type=charity", title: translate(locale, "charity"), description: translate(locale, "manageCharity"), icon: HeartHandshake },
+    { href: "/admin/users", title: translate(locale, "users"), description: translate(locale, "reviewUsers"), count: userCount, icon: Users },
+    { href: "/admin/payment-settings", title: translate(locale, "paymentSettings"), description: translate(locale, "eventSpecificPayments"), icon: WalletCards },
+    { href: "/admin/settings#language", title: translate(locale, "languageSettings"), description: translate(locale, "defaultLanguageDescription"), icon: Languages },
+    { href: "/admin/settings", title: translate(locale, "platformSettings"), description: translate(locale, "publicSiteSupport"), icon: Settings2 },
+    { href: "/admin/audit", title: translate(locale, "auditHistory"), description: translate(locale, "auditDescription"), icon: ClipboardList },
+    { href: "/admin/support", title: translate(locale, "support"), description: translate(locale, "replySupport"), count: supportRequests, icon: CircleHelp },
   ];
   return <main className="mx-auto min-h-screen max-w-6xl px-5 py-8 md:py-10">
-    <header className="flex flex-wrap items-center justify-between gap-4"><Link href="/" className="font-bold text-[var(--deep)]">TIKÉT · Administration</Link><div className="flex items-center gap-3"><Link href="/notifications" className="rounded-lg border border-[var(--line)] px-3 py-2 text-sm font-semibold text-[var(--deep)]">Notifications{unread? " ("+unread+")":""}</Link><span className="inline-flex items-center gap-2 rounded-full bg-[#fff4d7] px-3 py-1.5 text-xs font-bold text-[#755913]"><ShieldCheck size={15}/> SUPER ADMIN</span></div></header>
-    <section className="mt-9 rounded-3xl bg-[var(--deep)] p-7 text-white md:p-10"><p className="text-xs font-bold tracking-[.18em] text-[var(--gold)]">PLATFORM CONTROL CENTER</p><h1 className="serif mt-3 text-4xl md:text-5xl">Administration</h1><p className="mt-3 max-w-2xl text-sm leading-6 text-[#d5e2dc]">Manage TIKÉT events, bookings, payments, users, and platform settings.</p><div className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-4"><Metric label="Events" value={eventCount}/><Metric label="Bookings" value={bookingCount}/><Metric label="Confirmed bookings" value={confirmedBookings}/><Metric label="Payments to review" value={pendingPayments}/></div></section>
-    <section className="mt-8"><div><p className="text-xs font-bold tracking-[.16em] text-[var(--forest)]">PLATFORM TOOLS</p><h2 className="serif mt-1 text-2xl text-[var(--deep)]">Administration</h2></div><div className="mt-4 grid gap-4 md:grid-cols-2">{sections.map(({href,title,description,count,icon:Icon})=><Link key={href} href={href} className="group rounded-2xl border border-[var(--line)] bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"><div className="flex items-start justify-between gap-3"><span className="grid size-11 place-items-center rounded-xl bg-[#eef4ee] text-[var(--forest)]"><Icon size={21}/></span>{count!==undefined&&<span className="rounded-full bg-[#f5f2e9] px-2.5 py-1 text-[11px] font-semibold text-[#5b6257]">{count.toLocaleString()}</span>}</div><h3 className="serif mt-4 text-xl text-[var(--deep)]">{title}</h3><p className="mt-2 text-sm leading-6 text-[var(--muted)]">{description}</p><span className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-[var(--forest)]">Open <ArrowRight size={15}/></span></Link>)}</div></section>
+    <header className="flex flex-wrap items-center justify-between gap-4"><Link href="/" className="font-bold text-[var(--deep)]">TIKÉT · {translate(locale, "administration")}</Link><div className="flex items-center gap-3"><Link href="/notifications" className="rounded-lg border border-[var(--line)] px-3 py-2 text-sm font-semibold text-[var(--deep)]">{translate(locale, "notificationsUnread")}{unread? " ("+unread+")":""}</Link><span className="inline-flex items-center gap-2 rounded-full bg-[#fff4d7] px-3 py-1.5 text-xs font-bold text-[#755913]"><ShieldCheck size={15}/> {translate(locale, "superAdmin")}</span></div></header>
+    <section className="mt-9 rounded-3xl bg-[var(--deep)] p-7 text-white md:p-10"><p className="text-xs font-bold tracking-[.18em] text-[var(--gold)]">{translate(locale, "platformControlCenter")}</p><h1 className="serif mt-3 text-4xl md:text-5xl">{translate(locale, "administration")}</h1><p className="mt-3 max-w-2xl text-sm leading-6 text-[#d5e2dc]">{translate(locale, "managePlatform")}</p><div className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-4"><Metric label={translate(locale, "events")} value={eventCount}/><Metric label={translate(locale, "bookings")} value={bookingCount}/><Metric label={translate(locale, "confirmedBookings")} value={confirmedBookings}/><Metric label={translate(locale, "paymentsToReview")} value={pendingPayments}/></div></section>
+    <section className="mt-8"><div><p className="text-xs font-bold tracking-[.16em] text-[var(--forest)]">{translate(locale, "platformTools")}</p><h2 className="serif mt-1 text-2xl text-[var(--deep)]">{translate(locale, "administration")}</h2></div><div className="mt-4 grid gap-4 md:grid-cols-2">{sections.map(({href,title,description,count,icon:Icon})=><Link key={href} href={href} className="group rounded-2xl border border-[var(--line)] bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"><div className="flex items-start justify-between gap-3"><span className="grid size-11 place-items-center rounded-xl bg-[#eef4ee] text-[var(--forest)]"><Icon size={21}/></span>{count!==undefined&&<span className="rounded-full bg-[#f5f2e9] px-2.5 py-1 text-[11px] font-semibold text-[#5b6257]">{count.toLocaleString()}</span>}</div><h3 className="serif mt-4 text-xl text-[var(--deep)]">{title}</h3><p className="mt-2 text-sm leading-6 text-[var(--muted)]">{description}</p><span className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-[var(--forest)]">{translate(locale, "open")} <ArrowRight size={15}/></span></Link>)}</div></section>
   </main>;
 }
 

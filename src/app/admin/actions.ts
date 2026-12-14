@@ -27,4 +27,7 @@ export async function savePlatformSettings(formData: FormData) {
     }
   });
   revalidatePath("/admin/settings");
+  revalidatePath("/", "layout");
+  revalidatePath("/dashboard");
+  revalidatePath("/events");
 }

@@ -1,4 +1,5 @@
 import LoginForm from "./login-form";
+import { getRequestLocale } from "@/lib/locale";
 
 export default async function LoginPage({
   searchParams,
@@ -6,5 +7,6 @@ export default async function LoginPage({
   searchParams: Promise<{ verified?: string; verify?: string }>;
 }) {
   const { verified, verify } = await searchParams;
-  return <LoginForm emailVerified={verified === "1"} verificationRequired={verify === "1"} />;
+  const locale = await getRequestLocale();
+  return <LoginForm locale={locale} emailVerified={verified === "1"} verificationRequired={verify === "1"} />;
 }

@@ -5,16 +5,18 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
+import { translate, type Locale } from "@/lib/i18n";
 
-export default function LoginForm({ emailVerified, verificationRequired }: { emailVerified: boolean; verificationRequired: boolean }) {
+export default function LoginForm({ locale, emailVerified, verificationRequired }: { locale: Locale; emailVerified: boolean; verificationRequired: boolean }) {
+  const am = locale === "am";
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [notice, setNotice] = useState(emailVerified
-    ? "Email verified. You can now sign in."
+    ? translate(locale, "emailVerifiedNotice")
     : verificationRequired
-      ? "Verify your email address before continuing. Enter your email below to resend the verification link."
+      ? translate(locale, "verifyEmailNotice")
       : "");
   const [resendBusy, setResendBusy] = useState(false);
   const router = useRouter();
@@ -73,15 +75,15 @@ export default function LoginForm({ emailVerified, verificationRequired }: { ema
           <span className="grid size-9 place-items-center rounded-xl bg-[var(--deep)] font-serif text-[var(--gold)]">T</span>
           TIKÉT
         </Link>
-        <p className="mt-10 text-xs font-bold tracking-[.18em] text-[var(--forest)]">TIKÉT ACCOUNT</p>
-        <h1 className="serif mt-2 text-3xl text-[var(--deep)]">Welcome back</h1>
+        <p className="mt-10 text-xs font-bold tracking-[.18em] text-[var(--forest)]">{am ? "የTIKÉT መለያ" : "TIKÉT ACCOUNT"}</p>
+        <h1 className="serif mt-2 text-3xl text-[var(--deep)]">{translate(locale, "welcomeBack")}</h1>
         <p className="mt-2 text-sm leading-6 text-[var(--muted)]">
-          Sign in to view your event tickets and account bookings.
+          {translate(locale, "signInDescription")}
         </p>
 
         <form action={signIn} className="mt-7 space-y-4">
           <label className="block text-sm font-medium text-[#4b5750]">
-            Email address
+            {translate(locale, "emailAddress")}
             <input
               name="email"
               type="email"
@@ -94,7 +96,7 @@ export default function LoginForm({ emailVerified, verificationRequired }: { ema
           </label>
 
           <label className="block text-sm font-medium text-[#4b5750]">
-            Password
+            {translate(locale, "password")}
             <span className="relative mt-1.5 block">
               <input
                 name="password"
@@ -105,7 +107,7 @@ export default function LoginForm({ emailVerified, verificationRequired }: { ema
               />
               <button
                 type="button"
-                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-label={showPassword ? translate(locale, "hidePassword") : translate(locale, "showPassword")}
                 aria-pressed={showPassword}
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute right-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-[#59645e] hover:bg-[#f0f3ef] focus-visible:outline-2 focus-visible:outline-[var(--forest)]"
@@ -128,19 +130,19 @@ export default function LoginForm({ emailVerified, verificationRequired }: { ema
               onClick={resendVerification}
               className="w-full rounded-lg border border-[var(--forest)] px-4 py-3 font-semibold text-[var(--forest)] disabled:opacity-60"
             >
-              {resendBusy ? "Sending…" : "Resend verification email"}
+              {resendBusy ? translate(locale, "sending") : translate(locale, "resendVerification")}
             </button>
           )}
           <button
             disabled={busy}
             className="w-full rounded-lg bg-[var(--forest)] px-4 py-3 font-semibold text-white disabled:opacity-60"
           >
-            {busy ? "Signing in…" : "Sign in"}
+            {busy ? translate(locale, "signingIn") : translate(locale, "signIn")}
           </button>
         </form>
 
         <p className="mt-5 text-sm text-[var(--muted)]">
-          New to TIKÉT? <Link className="font-semibold text-[var(--forest)]" href="/register">Sign up</Link>
+          {translate(locale, "newToTiket")} <Link className="font-semibold text-[var(--forest)]" href="/register">{translate(locale, "signUp")}</Link>
         </p>
       </section>
     </main>
