@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight, Building2, CalendarCheck2, ChartNoAxesCombined, Settings2, ShieldCheck, Users, CreditCard, TicketCheck, ClipboardList } from "lucide-react";
+import { ArrowRight, Building2, CalendarCheck2, ChartNoAxesCombined, Settings2, ShieldCheck, Users, CreditCard, TicketCheck, ClipboardList, CircleHelp } from "lucide-react";
 import { requireSystemAdministrator } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
 
@@ -14,7 +14,7 @@ export default async function PlatformAdminPage() {
     redirect("/dashboard");
   }
 
-  const [pendingOrganizations, pendingEvents, organizationCount, userCount, unreadNotificationCount, pendingPayments, bookingCount, confirmedBookings] = await Promise.all([
+  const [pendingOrganizations, pendingEvents, organizationCount, userCount, unreadNotificationCount, pendingPayments, bookingCount, confirmedBookings, supportRequests] = await Promise.all([
     prisma.organizationVerification.count({ where: { status: "PENDING" } }),
     prisma.eventApproval.count({ where: { status: "PENDING" } }),
     prisma.organization.count(),
@@ -23,6 +23,7 @@ export default async function PlatformAdminPage() {
     prisma.payment.count({ where: { status: "PENDING" } }),
     prisma.registration.count(),
     prisma.registration.count({ where: { status: "APPROVED" } }),
+    prisma.supportRequest.count({ where: { status: { not: "RESOLVED" } } }),
   ]);
 
   const sections = [
@@ -35,6 +36,7 @@ export default async function PlatformAdminPage() {
     { href: "/admin/bookings", title: "Bookings", description: "Review platform bookings, payment state, and account ownership.", count: bookingCount, countLabel: "total bookings", icon: TicketCheck },
     { href: "/admin/users", title: "User accounts", description: "Search users and inspect their booking and payment history.", count: userCount, countLabel: "accounts", icon: Users },
     { href: "/admin/audit", title: "Audit history", description: "Review recorded privileged actions across the platform.", icon: ClipboardList },
+    { href: "/admin/support", title: "Support requests", description: "Reply to user support tickets and update their status.", count: supportRequests, countLabel: "open requests", icon: CircleHelp },
     { href: "/admin/settings", title: "Platform settings", description: "Manage the platform-wide configuration.", icon: Settings2 },
   ];
 

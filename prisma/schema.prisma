@@ -76,6 +76,11 @@ enum RefundStatus {
   REJECTED
   COMPLETED
 }
+enum SupportRequestStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+}
 enum OfflineSyncStatus {
   PENDING
   SYNCED
@@ -100,6 +105,7 @@ enum NotificationType {
   ORGANIZATION_REVIEW
   ORGANIZATION_RESPONSE
   EVENT_REVIEW
+  SUPPORT_REPLY
 }
 enum DeliveryStatus {
   PENDING
@@ -125,6 +131,8 @@ model User {
   memberships   OrganizationMember[]
   registrations Registration[]
   savedActivities SavedActivity[]
+  supportRequests SupportRequest[] @relation("SupportRequester")
+  supportReplies  SupportRequest[] @relation("SupportResponder")
   auditEntries  AuditLog[] @relation("AuditActor")
   notifications Notification[]
   organizationReviews OrganizationVerification[] @relation("OrganizationReviewer")
@@ -389,6 +397,25 @@ model SavedActivity {
   event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
   @@unique([userId, eventId])
   @@index([userId, createdAt])
+}
+
+model SupportRequest {
+  id              String               @id @default(cuid())
+  userId          String
+  subject         String
+  category        String
+  description     String
+  bookingReference String?
+  status          SupportRequestStatus @default(OPEN)
+  adminReply      String?
+  respondedById   String?
+  respondedAt     DateTime?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  user            User                  @relation("SupportRequester", fields: [userId], references: [id], onDelete: Cascade)
+  responder       User?                 @relation("SupportResponder", fields: [respondedById], references: [id], onDelete: SetNull)
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
 }
 
 model RegistrationParticipant {

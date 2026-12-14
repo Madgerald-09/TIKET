@@ -6,14 +6,15 @@ import { markAllNotificationsRead, markNotificationRead, openNotification } from
 
 export const dynamic = "force-dynamic";
 
-export default async function NotificationsPage() {
+export default async function NotificationsPage({searchParams}:{searchParams:Promise<{filter?:string}>}) {
   const session = await getCurrentSession();
   if (!session || session.user.banned) redirect("/login");
   if (!session.user.emailVerified) redirect("/login?verify=1");
 
+  const {filter: activeFilter="all"} = await searchParams;
   const [notifications, unreadCount] = await Promise.all([
     prisma.notification.findMany({
-      where: { userId: session.user.id },
+      where: { userId: session.user.id, ...(activeFilter==="unread"?{readAt:null}:{}) },
       orderBy: { createdAt: "desc" },
       take: 100,
       select: { id: true, type: true, title: true, body: true, data: true, readAt: true, createdAt: true },
@@ -39,6 +40,10 @@ export default async function NotificationsPage() {
           </form>
         )}
       </header>
+
+      <nav className="mt-5 flex gap-2" aria-label="Notification filter">
+        {[ ["all","All notifications"], ["unread","Unread"] ].map(([value,label])=><Link key={value} href={`/notifications?filter=${value}`} aria-current={activeFilter===value?"page":undefined} className={`rounded-full px-4 py-2 text-sm font-semibold ${activeFilter===value?"bg-[var(--deep)] text-white":"border border-[var(--line)] bg-white text-[var(--deep)]"}`}>{label}</Link>)}
+      </nav>
 
       <section className="mt-6 space-y-3" aria-label="Your notifications">
         {notifications.length ? notifications.map(notification => (
@@ -70,7 +75,7 @@ export default async function NotificationsPage() {
           </article>
         )) : (
           <div className="rounded-xl border border-dashed border-[#cfd8d0] bg-white p-8 text-center text-sm text-[var(--muted)]">
-            Notifications about your organization applications, events, registrations, and payments will appear here.
+            Booking and payment updates from TIKÉT will appear here. Email or push alerts are not enabled.
           </div>
         )}
       </section>

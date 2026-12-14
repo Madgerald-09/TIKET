@@ -3,6 +3,7 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import { CalendarDays, MapPin, Users } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import SaveActivityButton from "@/app/saved/save-activity-button";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +44,7 @@ export default async function EventDetailsPage({ params }: { params: Promise<{ s
       <aside className="h-fit rounded-xl border border-[var(--line)] bg-white p-5 shadow-sm">
         <p className="text-xs font-bold tracking-[.15em] text-[var(--forest)]">TICKET OPTIONS</p>
         <div className="mt-3 divide-y divide-[#edf0eb]">{event.ticketCategories.map(category=><div key={category.id} className="flex items-center justify-between gap-3 py-3"><div><b className="text-sm text-[var(--deep)]">{category.name}</b>{category.description&&<p className="mt-1 text-xs text-[var(--muted)]">{category.description}</p>}</div><b className="whitespace-nowrap text-sm text-[var(--forest)]">{Number(category.price)===0?"Free":`ETB ${Number(category.price).toLocaleString()}`}</b></div>)}</div>
-        <Link href={`/events/${event.slug}/register`} className="mt-4 block rounded-lg bg-[var(--forest)] px-4 py-3 text-center font-semibold text-white">Register for event</Link>
+        <div className="mt-4 flex flex-wrap items-center gap-2"><Link href={`/events/${event.slug}/register`} className="min-w-[12rem] flex-1 rounded-lg bg-[var(--forest)] px-4 py-3 text-center font-semibold text-white">Register for event</Link><SaveActivityButton eventId={event.id}/></div>
         <p className="mt-3 text-center text-[11px] text-[var(--muted)]">Registration closes {event.registrationDeadline.toLocaleDateString("en", { dateStyle: "medium" })}</p>
       </aside>
     </div>

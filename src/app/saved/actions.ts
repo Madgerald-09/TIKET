@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getCurrentSession } from "@/lib/authorization";
-import { prisma, withRlsTransaction } from "@/lib/prisma";
+import { withRlsTransaction } from "@/lib/prisma";
 
 export async function toggleSavedActivity(eventId: string) {
   const parsed = z.cuid().safeParse(eventId);
