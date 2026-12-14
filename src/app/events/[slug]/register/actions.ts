@@ -43,7 +43,7 @@ export async function submitEventRegistration(formData: FormData) {
   const ownerUserId = session.user.id;
 
   try {
-    const result = await withDatabaseContext({ idempotencyKey: input.idempotencyKey }, () => withRlsTransaction(async tx => {
+    const result = await withDatabaseContext({ actorId: ownerUserId, idempotencyKey: input.idempotencyKey }, () => withRlsTransaction(async tx => {
       const event = await tx.event.findFirst({
         where: { slug: input.eventSlug, status: "PUBLISHED", organizationId: PLATFORM_ORGANIZATION_ID, archivedAt: null },
       });
