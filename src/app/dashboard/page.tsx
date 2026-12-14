@@ -17,7 +17,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     searchParams,
     prisma.notification.count({ where: { userId: session.user.id, readAt: null } }),
     prisma.event.findMany({
-      where: { status: "PUBLISHED", organizationId: PLATFORM_ORGANIZATION_ID, archivedAt: null, startsAt: { gte: new Date() } },
+      where: { status: "PUBLISHED", organizationId: PLATFORM_ORGANIZATION_ID, archivedAt: null, OR: [{ startsAt: { gte: new Date() } }, { AND: [{ startsAt: { lt: new Date() } }, { endsAt: { gt: new Date() } }, { registrationDeadline: { gt: new Date() } }] }] },
       include: { category: { select: { name: true } }, ticketCategories: { where: { active: true }, orderBy: { price: "asc" }, take: 1, select: { price: true } } },
       orderBy: { startsAt: "asc" }, take: 6,
     }),

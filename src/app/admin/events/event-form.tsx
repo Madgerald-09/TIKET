@@ -43,7 +43,7 @@ export default function AdminEventForm({ categories, initial, error }: { categor
     tickets: "Add between 1 and 10 valid ticket types.",
     payment: "Paid events need a provider, account holder, account number, and clear payment instructions.",
     "payment-url": "Enter a valid payment provider URL.",
-    dates: "Check the booking window and event dates. Booking must close before the event starts.",
+    dates: "Check the booking window and event dates. Booking must close before the event ends, or before it starts if no end time is set.",
     save: "We couldn't save or publish this event. Please try again. If it continues, check the server logs.",
   };
 

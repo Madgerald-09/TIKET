@@ -17,13 +17,19 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const location = filters.location?.trim();
   const category = filters.category?.trim();
   const date = filters.date && /^\d{4}-\d{2}-\d{2}$/.test(filters.date) ? new Date(`${filters.date}T00:00:00`) : null;
+  const now = new Date();
   const isAmharic = (await resolveLocale()) === "am";
   const [events, categories] = await Promise.all([prisma.event.findMany({
     where: {
       status: "PUBLISHED",
       organizationId: PLATFORM_ORGANIZATION_ID,
       archivedAt: null,
-      startsAt: { gte: date && date > new Date() ? date : new Date() },
+      ...(date && date > now
+        ? { startsAt: { gte: date } }
+        : { OR: [
+          { startsAt: { gte: now } },
+          { AND: [{ startsAt: { lt: now } }, { endsAt: { gt: now } }, { registrationDeadline: { gt: now } }] },
+        ] }),
       ...(search ? { name: { contains: search, mode: "insensitive" as const } } : {}),
       ...(location ? { location: { contains: location, mode: "insensitive" as const } } : {}),
       ...(category ? { category: { name: { contains: category, mode: "insensitive" as const } } } : {}),

@@ -99,7 +99,7 @@ export async function savePlatformEvent(formData: FormData) {
   const closesAt = parseAddisDate(input.registrationDeadline);
   const now = new Date();
   if (!startsAt || !closesAt || (input.endsAt && !endsAt) || (input.registrationOpensAt && !opensAt)
-    || startsAt <= now || closesAt >= startsAt || (opensAt && opensAt >= closesAt) || (endsAt && endsAt <= startsAt)) {
+    || startsAt <= now || closesAt >= (endsAt || startsAt) || (opensAt && opensAt >= closesAt) || (endsAt && endsAt <= startsAt)) {
     redirect("/admin/events/new?error=dates");
   }
 
