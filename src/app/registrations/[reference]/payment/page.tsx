@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CheckCircle2, CircleAlert, Clock3, Info } from "lucide-react";
 import { prisma, withDatabaseContext } from "@/lib/prisma";
 import PaymentProofForm from "./payment-proof-form";
 import PaymentClarificationForm from "./payment-clarification-form";
@@ -12,17 +13,99 @@ export default async function PaymentInstructionsPage({ params }: { params: Prom
   const { reference } = await params;
   const registration = await withDatabaseContext({ registrationReference: reference }, () => prisma.registration.findUnique({
     where: { reference },
-    include: { event: { select: { name: true, startsAt: true, location: true, currency: true } }, payments: { orderBy: { submittedAt: "desc" }, take: 1, select: { status: true, verificationNote: true, destinationSnapshot: true } }, paymentMethod: true },
+    include: {
+      event: { select: { name: true, startsAt: true, location: true, currency: true } },
+      payments: { orderBy: { submittedAt: "desc" }, take: 10, select: { id: true, status: true, amount: true, submittedAt: true, reviewedAt: true, transactionReference: true, verificationNote: true, destinationSnapshot: true } },
+      paymentMethod: true,
+    },
   }));
   if (!registration || Number(registration.expectedAmount) <= 0) notFound();
-  const destination = (registration.paymentDestinationSnapshot ?? registration.payments[0]?.destinationSnapshot ?? registration.paymentMethod) as Destination | null;
-  const canSubmit = registration.status === "AWAITING_PAYMENT" || registration.payments[0]?.status === "MORE_INFO_REQUESTED";
-  return <main className="mx-auto min-h-screen max-w-3xl px-5 py-8 pb-12"><Link href={`/registrations/${reference}`} className="text-sm font-semibold text-[var(--forest)]">← Booking status</Link><p className="mt-8 text-xs font-bold tracking-[.15em] text-[var(--forest)]">PAYMENT INSTRUCTIONS</p><h1 className="serif mt-2 text-3xl text-[var(--deep)]">How to pay</h1><p className="mt-2 text-sm text-[var(--muted)]">Follow these instructions to complete your payment.</p><div className="mt-5 rounded-2xl border border-[var(--line)] bg-white p-5"><p className="font-semibold text-[var(--deep)]">{registration.event.name}</p><p className="mt-1 text-sm text-[var(--muted)]">Booking reference · {registration.reference}</p><div className="mt-4 flex justify-between border-t border-[var(--line)] pt-3"><span className="text-sm text-[var(--muted)]">Exact amount due</span><b className="text-lg text-[var(--forest)]">{destination?.currency || registration.event.currency} {Number(registration.expectedAmount).toLocaleString()}</b></div></div>
-    <section className="mt-5 rounded-2xl border border-[var(--line)] bg-white p-5"><h2 className="serif text-xl text-[var(--deep)]">Complete these steps</h2><ol className="mt-4 space-y-4 text-sm leading-6 text-[#59645e]">{[["Pay the fee.","Transfer the exact amount shown above to the event account below."],["Save your payment confirmation.","Keep the transfer receipt or transaction confirmation."],["Upload payment evidence.","Submit your receipt and transaction reference using the form below."],["Wait for administrator verification.","Your booking is confirmed only after an administrator checks and approves your payment."]].map(([title,body],i)=><li key={title} className="flex gap-3"><span className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--gold)] text-sm font-bold text-[var(--deep)]">{i+1}</span><p><b className="text-[var(--deep)]">{title}</b> {body}</p></li>)}</ol></section>
-    {!destination?<div className="mt-5 rounded-lg bg-[#fff4d7] p-4 text-sm leading-6 text-[#6c551b]">Payment details are temporarily unavailable. Please contact TIKÉT support.</div>:<section className="mt-5 rounded-2xl border border-[var(--line)] bg-white p-5"><h2 className="serif text-xl text-[var(--deep)]">Where to pay</h2><div className="mt-4 rounded-xl bg-[#f4f7f3] p-4"><div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold text-[var(--forest)]">{destination.provider || destination.name}</p>{destination.accountHolder&&<p className="mt-1 font-semibold text-[var(--deep)]">{destination.accountHolder}</p>}{destination.accountNumber&&<p className="mt-1 font-mono text-sm text-[var(--deep)]">{destination.accountNumber}</p>}</div>{(destination.accountNumber||destination.accountHolder)&&<CopyButton value={destination.accountNumber||destination.accountHolder||""}/>}</div><p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[#59645e]">{destination.instructions}</p></div>{destination.externalUrl&&<a href={destination.externalUrl} target="_blank" rel="noreferrer" className="mt-3 inline-block font-semibold text-[var(--forest)] underline">Open payment provider ↗</a>}</section>}
-    <div className="mt-5 rounded-xl border border-[#b8d3e5] bg-[#eef7fc] p-4 text-sm leading-6 text-[#35566b]"><b>Your payment is checked manually.</b> Uploading a screenshot alone does not confirm your booking.</div>
-    {registration.payments[0]?.status === "MORE_INFO_REQUESTED" && <section className="mt-7 rounded-2xl border border-[#ead9a6] bg-[#fffbef] p-5"><p className="text-xs font-bold uppercase tracking-[.12em] text-[#806317]">Information requested by the administrator</p><p className="mt-2 text-sm leading-6 text-[#604b19]">{registration.payments[0].verificationNote || "Please reply with the information requested by the administrator."}</p><PaymentClarificationForm reference={reference} phone={registration.contactPhone}/></section>}
-    {canSubmit&&registration.payments[0]?.status !== "MORE_INFO_REQUESTED"&&destination&&registration.paymentMethodId&&<section className="mt-7"><h2 className="serif text-2xl text-[var(--deep)]">Submit payment proof</h2><PaymentProofForm reference={reference} methodId={registration.paymentMethodId} expectedAmount={Number(registration.expectedAmount)} registeredPhone={registration.contactPhone} currency={destination.currency || registration.event.currency}/></section>}
-    {!canSubmit&&<div className="mt-6 rounded-lg bg-[#fff4d7] p-4 text-sm leading-6 text-[#6c551b]">Your latest proof is being reviewed. Check your booking status for updates.</div>}
+  const latestPayment = registration.payments[0];
+  const destination = (registration.paymentDestinationSnapshot ?? latestPayment?.destinationSnapshot ?? registration.paymentMethod) as Destination | null;
+  const canSubmit = registration.status === "AWAITING_PAYMENT" || latestPayment?.status === "MORE_INFO_REQUESTED";
+  const currency = destination?.currency || registration.event.currency;
+  const approved = registration.status === "APPROVED" || latestPayment?.status === "APPROVED";
+  const rejected = latestPayment?.status === "REJECTED";
+  const pending = (registration.status === "PAYMENT_PENDING" && latestPayment?.status !== "MORE_INFO_REQUESTED") || latestPayment?.status === "PENDING";
+
+  return <main className="payment-page min-h-screen px-4 py-6 sm:px-6 sm:py-10">
+    <div className="mx-auto max-w-3xl">
+      <Link href={`/registrations/${reference}`} className="text-sm font-semibold text-[var(--forest)]">← Booking status</Link>
+
+      <section className="payment-panel mt-6">
+        <p className="text-xs font-bold tracking-[.15em] text-[var(--forest)]">EVENT PAYMENT</p>
+        <h1 className="serif mt-2 text-3xl text-[var(--deep)]">How to pay</h1>
+        <p className="mt-2 text-sm leading-6 text-[var(--muted)]">Choose your ticket type in the registration form, then transfer the exact total shown here in one payment.</p>
+
+        <div className="payment-summary mt-5">
+          <div className="min-w-0">
+            <p className="font-semibold text-[var(--deep)]">{registration.event.name}</p>
+            <p className="mt-1 text-xs text-[var(--muted)]">{registration.event.startsAt.toLocaleString("en", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Addis_Ababa" })} · {registration.event.location}</p>
+            <p className="mt-1 break-all text-xs text-[var(--muted)]">Booking reference · {registration.reference}</p>
+          </div>
+          <div className="payment-amount mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-3">
+            <span className="text-sm text-[var(--muted)]">Exact amount due</span>
+            <b className="text-xl text-[var(--forest)]">{currency} {Number(registration.expectedAmount).toLocaleString()}</b>
+          </div>
+        </div>
+
+        {approved && <div className="payment-state payment-state-success mt-5"><CheckCircle2 size={21}/><div><b>Payment approved</b><p>Your booking is confirmed. Open booking status to view your tickets.</p><Link href={`/registrations/${reference}`} className="mt-2 inline-block font-semibold underline">View booking and tickets →</Link></div></div>}
+        {pending && <div className="payment-state payment-state-pending mt-5"><Clock3 size={21}/><div><b>Payment is under review</b><p>The administrator is checking your transfer. We’ll update this booking when a decision is made.</p></div></div>}
+        {rejected && <div className="payment-state payment-state-error mt-5"><CircleAlert size={21}/><div><b>Payment was not approved</b><p>{latestPayment?.verificationNote || "Check the administrator’s note on your booking status for next steps."}</p><Link href={`/registrations/${reference}`} className="mt-2 inline-block font-semibold underline">View booking status →</Link></div></div>}
+
+        <section className="mt-7">
+          <h2 className="serif text-xl text-[var(--deep)]">Complete these steps</h2>
+          <ol className="payment-steps mt-4">
+            {[
+              ["Pay the exact total.", "Transfer the amount shown above to the event account below."],
+              ["Save your confirmation.", "Capture the amount, date, receiving account, and transaction number."],
+              ["Upload your receipt.", "Add the transaction number and attach the screenshot in the form below."],
+              ["Wait for admin approval.", "An administrator checks the transfer manually. Tickets are issued after approval."],
+            ].map(([title, body], index) => <li key={title}><span className="payment-step-number">{index + 1}</span><p><b>{title}</b> {body}</p></li>)}
+          </ol>
+        </section>
+
+        {!destination ? <div role="alert" className="payment-state payment-state-pending mt-6"><CircleAlert size={20}/><p>Payment details are temporarily unavailable. Please contact TIKÉT support.</p></div> : <section className="mt-7">
+          <h2 className="serif text-xl text-[var(--deep)]">Where to pay</h2>
+          <div className="payment-method-card mt-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-bold text-[var(--forest)]">{destination.provider || destination.name || "Payment account"}</p>
+              {destination.accountHolder && <p className="mt-1 font-semibold text-[var(--deep)]">{destination.accountHolder}</p>}
+              {destination.accountNumber && <p className="mt-1 break-all font-mono text-lg tracking-wide text-[var(--deep)]">{destination.accountNumber}</p>}
+              {destination.instructions && <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[#59645e]">{destination.instructions}</p>}
+            </div>
+            {destination.accountNumber && <CopyButton value={destination.accountNumber}/>}
+          </div>
+          <p className="mt-3 text-sm leading-6 text-[#59645e]">Use your full name as the payment reason and include the transaction number when you submit your receipt.</p>
+          <p className="mt-5 text-xs font-bold tracking-[.12em] text-[var(--muted)]">SELECTED PAYMENT METHOD</p>
+          <span className="payment-method-chip mt-2">{destination.provider || destination.name || "Manual transfer"}</span>
+          {destination.externalUrl && <a href={destination.externalUrl} target="_blank" rel="noreferrer" className="mt-3 block font-semibold text-[var(--forest)] underline">Open payment provider ↗</a>}
+        </section>}
+
+        <div className="payment-safety-note mt-6"><Info size={20} className="mt-0.5 shrink-0"/><p>Your receipt is checked manually against the event account. A screenshot alone does not confirm your booking. Never share your banking password or PIN.</p></div>
+      </section>
+
+      {latestPayment?.status === "MORE_INFO_REQUESTED" && <section className="payment-panel mt-6">
+        <h2 className="serif text-2xl text-[var(--deep)]">The administrator needs more information</h2>
+        <p className="mt-2 text-sm leading-6 text-[#604b19]">{latestPayment.verificationNote || "Please reply with the information requested by the administrator."}</p>
+        <PaymentClarificationForm reference={reference} phone={registration.contactPhone}/>
+      </section>}
+
+      {canSubmit && latestPayment?.status !== "MORE_INFO_REQUESTED" && destination && registration.paymentMethodId && <section className="payment-panel mt-6">
+        <h2 className="serif text-2xl text-[var(--deep)]">Submit payment</h2>
+        <p className="mt-2 text-sm leading-6 text-[var(--muted)]">Enter the transfer details and upload the confirmation image or PDF. Your booking stays pending until an administrator approves it.</p>
+        <PaymentProofForm reference={reference} methodId={registration.paymentMethodId} expectedAmount={Number(registration.expectedAmount)} registeredPhone={registration.contactPhone} currency={currency}/>
+      </section>}
+
+      {registration.payments.length > 0 && <section className="payment-panel mt-6">
+        <h2 className="serif text-2xl text-[var(--deep)]">Payment history</h2>
+        <div className="mt-4 divide-y divide-[var(--line)]">
+          {registration.payments.map(payment => <article key={payment.id} className="payment-history-row">
+            <div className="min-w-0"><p className="font-semibold text-[var(--deep)]">{payment.submittedAt.toLocaleString("en", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Addis_Ababa" })}</p><p className="mt-1 break-all text-xs text-[var(--muted)]">{payment.transactionReference || "No transaction number"}</p></div>
+            <div className="shrink-0 text-right"><b className="text-sm text-[var(--deep)]">{currency} {Number(payment.amount).toLocaleString()}</b><span className={`payment-status-badge payment-status-${payment.status.toLowerCase()}`}>{payment.status.replaceAll("_", " ")}</span></div>
+          </article>)}
+        </div>
+      </section>}
+    </div>
   </main>;
 }

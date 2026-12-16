@@ -36,6 +36,28 @@ input, select, textarea { color: var(--text); }
 ::selection { color: var(--deep); background: #f4c54266; }
 a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid #176b4580; outline-offset: 2px; }
 .serif { font-family: Georgia, "Times New Roman", serif; }
+.payment-page { background: linear-gradient(145deg, #f8f4fc 0%, #fbfaf7 58%, #fff8e8 100%); }
+.payment-panel { border: 2px solid #172b35; border-radius: 26px; background: #fff; padding: clamp(20px, 4vw, 32px); box-shadow: 5px 6px 0 #edc84c; }
+.payment-summary { border: 1px solid #e5deed; border-radius: 20px; background: #f8f5fb; padding: 18px; }
+.payment-method-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; border: 1px solid #e5deed; border-radius: 20px; background: #f8f5fb; padding: 18px; }
+.payment-method-chip { display: inline-flex; min-height: 34px; align-items: center; border-radius: 999px; background: #f0eafa; padding: 6px 14px; color: #4d3673; font-size: 13px; font-weight: 700; }
+.payment-steps { display: grid; gap: 17px; }
+.payment-steps li { display: grid; grid-template-columns: 38px minmax(0, 1fr); align-items: start; gap: 12px; color: #59645e; font-size: 14px; line-height: 1.65; }
+.payment-steps p { margin: 2px 0 0; }
+.payment-steps b { color: var(--deep); }
+.payment-step-number { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 50%; background: var(--gold); color: var(--deep); font-weight: 800; }
+.payment-safety-note, .payment-state { display: flex; align-items: flex-start; gap: 12px; border: 2px solid #53647b; border-radius: 18px; padding: 16px; font-size: 14px; line-height: 1.7; }
+.payment-safety-note { background: #e2f2fc; color: #344e63; }
+.payment-state b { display: block; color: var(--deep); }
+.payment-state p { margin: 3px 0 0; }
+.payment-state-success { border-color: #497b5a; background: #ffebbd; color: #4e584d; }
+.payment-state-pending { border-color: #9a7b34; background: #fff6df; color: #66541e; }
+.payment-state-error { border-color: #a35049; background: #fff0ed; color: #74423c; }
+.payment-history-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 15px 0; }
+.payment-status-badge { display: block; width: fit-content; margin: 5px 0 0 auto; border-radius: 999px; background: #f0f2ed; padding: 4px 9px; color: #59645e; font-size: 10px; font-weight: 800; text-transform: uppercase; }
+.payment-status-approved { background: #e2f2e7; color: #287044; }
+.payment-status-pending, .payment-status-more_info_requested { background: #fff1ce; color: #806317; }
+.payment-status-rejected { background: #fbe8e5; color: #a64239; }
 .ticket-card { position: relative; overflow: hidden; display: grid; grid-template-columns: minmax(210px, 34%) 1fr; min-height: 245px; color: var(--gold); background: linear-gradient(135deg, #073d36 0 34%, #172f57 34% 100%); border: 1px solid #ffffff20; border-radius: 18px; box-shadow: 0 18px 48px #071e2130; }
 .ticket-left { padding: 25px; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 18px; }
 .ticket-attendee { font-size: clamp(1.25rem, 2.5vw, 1.8rem); line-height: 1.16; overflow-wrap: anywhere; }
@@ -59,31 +81,16 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   position: fixed;
   inset: 0;
   z-index: 9999;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 12px;
   min-height: 100vh;
-  color: var(--deep);
-  background: #f7f8f5;
-}
-.route-loading-spinner {
-  width: 28px;
-  height: 28px;
-  border: 3px solid #d9e4dd;
-  border-top-color: #176b45;
-  border-radius: 50%;
-  animation: route-loading-spin .8s linear infinite;
-}
-.route-loading p {
-  margin: 0;
-  color: #59645e;
-  font-size: 13px;
-}
-@keyframes route-loading-spin {
-  to { transform: rotate(360deg); }
+  background-color: #003d39;
+  background-image: url("/loading-pattern.svg");
+  background-repeat: repeat;
+  background-position: center;
+  background-size: 190px 124px;
+  box-shadow: inset 0 0 0 3px #263d38, inset 0 0 0 5px #c19d26;
 }
 @media (max-width: 640px) { .ticket-card { grid-template-columns: 1fr; min-height: 0; border-radius: 16px; background: linear-gradient(160deg, #073d36 0 28%, #172f57 28% 100%); } .ticket-left { padding: 18px 18px 15px; flex-direction: row; align-items: center; } .ticket-attendee { max-width: 62vw; font-size: 21px; } .ticket-main { padding: 16px 18px 20px; gap: 13px; } .ticket-brand-mark { width: 42px; height: 42px; font-size: 24px; } .ticket-brand div > span { font-size: 16px; } .ticket-event-name { font-size: 16px; } .ticket-details { font-size: 12px; } .ticket-qr-frame { flex: 0 0 92px; width: 92px; height: 92px; } .ticket-qr { width: 74px !important; height: 74px !important; } .ticket-download { width: 100%; } }
+@media (max-width: 480px) { .payment-page { padding-inline: 12px; } .payment-panel { border-radius: 22px; padding: 18px; box-shadow: 4px 5px 0 #edc84c; } .payment-method-card { align-items: flex-start; padding: 15px; } .payment-method-card > button { flex: 0 0 auto; } .payment-history-row { align-items: flex-start; } }
 @media (prefers-reduced-motion: reduce) {
   :where(a[href], button:not(:disabled)) { transition: none; }
   :where(a[href]:active, button:not(:disabled):active) { transform: none; }

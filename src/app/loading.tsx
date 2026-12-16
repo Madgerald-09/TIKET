@@ -1,8 +1,7 @@
 export default function Loading() {
   return (
-    <main className="route-loading" aria-live="polite" aria-label="Loading page">
-      <span className="route-loading-spinner" aria-hidden="true" />
-      <p>Loading page…</p>
+    <main className="route-loading" role="status" aria-live="polite" aria-label="Loading page">
+      <span className="sr-only">Loading page…</span>
     </main>
   );
 }
