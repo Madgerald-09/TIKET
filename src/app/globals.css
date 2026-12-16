@@ -81,14 +81,14 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   position: fixed;
   inset: 0;
   z-index: 9999;
-  min-height: 100vh;
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  overflow: hidden;
   background-color: #003d39;
-  background-image: url("/loading-pattern.svg");
-  background-repeat: repeat;
-  background-position: center;
-  background-size: 190px 124px;
   box-shadow: inset 0 0 0 3px #263d38, inset 0 0 0 5px #c19d26;
 }
+.route-loading-image { display: block; width: min(100vw, 191.3dvh); height: auto; max-height: 100dvh; object-fit: contain; }
 @media (max-width: 640px) { .ticket-card { grid-template-columns: 1fr; min-height: 0; border-radius: 16px; background: linear-gradient(160deg, #073d36 0 28%, #172f57 28% 100%); } .ticket-left { padding: 18px 18px 15px; flex-direction: row; align-items: center; } .ticket-attendee { max-width: 62vw; font-size: 21px; } .ticket-main { padding: 16px 18px 20px; gap: 13px; } .ticket-brand-mark { width: 42px; height: 42px; font-size: 24px; } .ticket-brand div > span { font-size: 16px; } .ticket-event-name { font-size: 16px; } .ticket-details { font-size: 12px; } .ticket-qr-frame { flex: 0 0 92px; width: 92px; height: 92px; } .ticket-qr { width: 74px !important; height: 74px !important; } .ticket-download { width: 100%; } }
 @media (max-width: 480px) { .payment-page { padding-inline: 12px; } .payment-panel { border-radius: 22px; padding: 18px; box-shadow: 4px 5px 0 #edc84c; } .payment-method-card { align-items: flex-start; padding: 15px; } .payment-method-card > button { flex: 0 0 auto; } .payment-history-row { align-items: flex-start; } }
 @media (prefers-reduced-motion: reduce) {

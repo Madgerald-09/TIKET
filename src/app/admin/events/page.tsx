@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CalendarDays, MapPin, Plus, Ticket, Eye, Pencil, Send, Archive } from "lucide-react";
+import { CalendarDays, MapPin, Plus, Ticket, Eye, Pencil, Send, Archive, FileSpreadsheet, FileText } from "lucide-react";
 import { requireSystemAdministrator } from "@/lib/authorization";
 import { PLATFORM_ORGANIZATION_ID } from "@/lib/platform";
 import { prisma } from "@/lib/prisma";
@@ -33,6 +33,8 @@ export default async function PlatformEventsPage({ searchParams }: { searchParam
           <div className="flex flex-wrap gap-2">
             <Link href={"/admin/events/"+event.id+"/preview"} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-[var(--deep)]"><Eye size={14}/>Preview</Link>
             <Link href={"/admin/events/"+event.id+"/edit"} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-[var(--deep)]"><Pencil size={14}/>Edit</Link>
+            <a href={`/api/admin/events/${event.id}/attendees?format=xlsx`} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-[var(--deep)]"><FileSpreadsheet size={14}/>Paid attendees · Excel</a>
+            <a href={`/api/admin/events/${event.id}/attendees?format=pdf`} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-[var(--deep)]"><FileText size={14}/>Paid attendees · PDF</a>
             {!event.archivedAt&&<form action={updatePlatformEventStatus}><input type="hidden" name="eventId" value={event.id}/><input type="hidden" name="command" value={event.status==="PUBLISHED"?"UNPUBLISH":"PUBLISH"}/><button className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--forest)] px-3 py-2 text-xs font-semibold text-white"><Send size={14}/>{event.status==="PUBLISHED"?"Unpublish":"Publish"}</button></form>}
             {!event.archivedAt&&<form action={updatePlatformEventStatus}><input type="hidden" name="eventId" value={event.id}/><input type="hidden" name="command" value="ARCHIVE"/><button className="inline-flex items-center gap-1.5 rounded-lg border border-[#e7c8c5] px-3 py-2 text-xs font-semibold text-[#a64239]"><Archive size={14}/>Archive</button></form>}
           </div>

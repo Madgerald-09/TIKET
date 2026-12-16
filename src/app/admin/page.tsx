@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import {
   ArrowRight,
   BarChart3,
-  Building2,
   CalendarDays,
   CircleHelp,
   ClipboardList,
@@ -43,7 +42,6 @@ export default async function PlatformAdminPage() {
     bookingCount,
     confirmedBookings,
     supportRequests,
-    pendingOrganizations,
   ] = await Promise.all([
     prisma.event.count({ where: { organizationId: PLATFORM_ORGANIZATION_ID, archivedAt: null } }),
     prisma.user.count(),
@@ -52,7 +50,6 @@ export default async function PlatformAdminPage() {
     prisma.registration.count({ where: { organizationId: PLATFORM_ORGANIZATION_ID } }),
     prisma.registration.count({ where: { organizationId: PLATFORM_ORGANIZATION_ID, status: "APPROVED" } }),
     prisma.supportRequest.count({ where: { status: { not: "RESOLVED" } } }),
-    prisma.organizationVerification.count({ where: { status: "PENDING" } }),
   ]);
 
   const sections = [
@@ -61,7 +58,6 @@ export default async function PlatformAdminPage() {
     { href: "/admin/events?type=charity", title: translate(locale, "charity"), description: translate(locale, "manageCharity"), icon: HeartHandshake },
     { href: "/admin/bookings", title: translate(locale, "bookings"), description: translate(locale, "reviewBookings"), count: bookingCount, icon: TicketCheck },
     { href: "/admin/payments", title: translate(locale, "paymentVerification"), description: translate(locale, "checkPayments"), count: pendingPayments, icon: CreditCard },
-    { href: "/admin/organizations", title: "Organizations", description: "Review organization applications and requests.", count: pendingOrganizations, icon: Building2 },
     { href: "/admin/users", title: translate(locale, "users"), description: translate(locale, "reviewUsers"), count: userCount, icon: Users },
     { href: "/admin/payment-settings", title: translate(locale, "paymentSettings"), description: translate(locale, "eventSpecificPayments"), icon: WalletCards },
     { href: "/admin/analytics", title: "Analytics", description: "View platform activity and performance.", icon: BarChart3 },

@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BarChart3,
-  Building2,
   CalendarDays,
   CircleHelp,
   ClipboardList,
@@ -23,7 +22,6 @@ const items = [
   { href: "/admin/bookings", label: "Bookings", Icon: TicketCheck },
   { href: "/admin/payments", label: "Payment review", Icon: CreditCard },
   { href: "/admin/payment-settings", label: "Payment settings", Icon: WalletCards },
-  { href: "/admin/organizations", label: "Organizations", Icon: Building2 },
   { href: "/admin/users", label: "Users", Icon: Users },
   { href: "/admin/analytics", label: "Analytics", Icon: BarChart3 },
   { href: "/admin/audit", label: "Audit history", Icon: ClipboardList },
