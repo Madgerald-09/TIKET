@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Tiket Ethiopic";
+  src: url("/fonts/NotoSansEthiopic-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 :root {
   --primary: #073d36;
   --secondary: #176b45;
@@ -82,13 +90,21 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   inset: 0;
   z-index: 9999;
   display: grid;
+  min-height: 100vh;
   min-height: 100dvh;
   place-items: center;
   overflow: hidden;
-  background-color: #003d39;
-  box-shadow: inset 0 0 0 3px #263d38, inset 0 0 0 5px #c19d26;
+  background-color: #073b3a;
+  background-image:
+    linear-gradient(45deg, transparent 47%, #c5a03375 48.5%, #c5a03375 51.5%, transparent 53%),
+    linear-gradient(-45deg, transparent 47%, #c5a03375 48.5%, #c5a03375 51.5%, transparent 53%);
+  background-size: 42px 42px;
+  box-shadow: inset 0 0 0 4px #c3a12f;
 }
-.route-loading-image { display: block; width: min(100vw, 191.3dvh); height: auto; max-height: 100dvh; object-fit: contain; }
+.route-loading-brand { display: flex; width: min(88vw, 360px); flex-direction: column; align-items: center; text-align: center; }
+.route-loading-mark { display: grid; width: 90px; height: 90px; place-items: center; border: 2px solid #dfbd3d; border-radius: 50%; background: #073b3a; box-shadow: 0 0 0 8px #073b3a99, 0 0 0 15px #c5a03324; }
+.route-loading-mark img { width: 62px; height: 62px; object-fit: contain; border-radius: 50%; }
+.route-loading-name { margin: 20px 0 0; color: #efc846; font-family: "Tiket Ethiopic", "Noto Sans Ethiopic", sans-serif; font-size: clamp(13px, 4vw, 18px); font-weight: 700; letter-spacing: .1em; line-height: 1.9; text-shadow: 0 2px 8px #001f20a6; }
 @media (max-width: 640px) { .ticket-card { grid-template-columns: 1fr; min-height: 0; border-radius: 16px; background: linear-gradient(160deg, #073d36 0 28%, #172f57 28% 100%); } .ticket-left { padding: 18px 18px 15px; flex-direction: row; align-items: center; } .ticket-attendee { max-width: 62vw; font-size: 21px; } .ticket-main { padding: 16px 18px 20px; gap: 13px; } .ticket-brand-mark { width: 42px; height: 42px; font-size: 24px; } .ticket-brand div > span { font-size: 16px; } .ticket-event-name { font-size: 16px; } .ticket-details { font-size: 12px; } .ticket-qr-frame { flex: 0 0 92px; width: 92px; height: 92px; } .ticket-qr { width: 74px !important; height: 74px !important; } .ticket-download { width: 100%; } }
 @media (max-width: 480px) { .payment-page { padding-inline: 12px; } .payment-panel { border-radius: 22px; padding: 18px; box-shadow: 4px 5px 0 #edc84c; } .payment-method-card { align-items: flex-start; padding: 15px; } .payment-method-card > button { flex: 0 0 auto; } .payment-history-row { align-items: flex-start; } }
 @media (prefers-reduced-motion: reduce) {
