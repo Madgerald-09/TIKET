@@ -7,6 +7,7 @@ import { NextResponse } from "next/server";
 import { requireSystemAdministrator } from "@/lib/authorization";
 import { PLATFORM_ORGANIZATION_ID } from "@/lib/platform";
 import { prisma } from "@/lib/prisma";
+import { drawMixedPdfText } from "@/lib/pdf-mixed-text";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,30 +36,37 @@ function response(bytes: Uint8Array, type: string, filename: string) {
   } });
 }
 
-async function makeExcel(eventName: string, rows: ExportRow[]) {
+type ExportLanguage = "en" | "am";
+
+const translations = {
+  en: {
+    paidAttendees: "Paid attendees",
+    approvedPayments: "Paid attendees with approved payments",
+    columns: ["Attendee name", "Attendee email", "Attendee phone", "Booking contact", "Contact email", "Contact phone", "Booking reference", "Ticket type", "Ticket code", "Ticket status", "Payment method", "Amount", "Currency", "Transaction reference", "Paid at", "Submitted at"],
+    pdfColumns: ["Attendee", "Email", "Phone", "Ticket type", "Booking ref", "Ticket code", "Amount", "Method", "Transaction ref", "Paid date"],
+    empty: "No approved paid attendees for this event.",
+    summary: (count: number, exported: string, page: number, total: number) => `Paid attendees: ${count.toLocaleString()}  |  Exported ${exported}  |  Page ${page}/${total}`,
+  },
+  am: {
+    paidAttendees: "የተከፈሉ ተሳታፊዎች",
+    approvedPayments: "ክፍያቸው የጸደቀ ተሳታፊዎች",
+    columns: ["የተሳታፊ ስም", "የተሳታፊ ኢሜይል", "የተሳታፊ ስልክ", "የቦታ ማስያዣ ተጠሪ", "የተጠሪ ኢሜይል", "የተጠሪ ስልክ", "የቦታ ማስያዣ ቁጥር", "የቲኬት አይነት", "የቲኬት ኮድ", "የቲኬት ሁኔታ", "የክፍያ ዘዴ", "መጠን", "ገንዘብ", "የግብይት ቁጥር", "የተከፈለበት ቀን", "የቀረበበት ቀን"],
+    pdfColumns: ["ተሳታፊ", "ኢሜይል", "ስልክ", "የቲኬት አይነት", "ማስያዣ ቁጥር", "የቲኬት ኮድ", "መጠን", "ዘዴ", "የግብይት ቁጥር", "የተከፈለበት ቀን"],
+    empty: "ለዚህ ዝግጅት የተጸደቀ ክፍያ ያለው ተሳታፊ የለም።",
+    summary: (count: number, exported: string, page: number, total: number) => `የተከፈሉ ተሳታፊዎች: ${count.toLocaleString()}  |  የወጣበት ${exported}  |  ገጽ ${page}/${total}`,
+  },
+} as const;
+
+async function makeExcel(eventName: string, rows: ExportRow[], language: ExportLanguage) {
+  const labels = translations[language];
   const book = new ExcelJS.Workbook();
   book.creator = "TIKÉT";
   book.created = new Date();
-  const sheet = book.addWorksheet("Paid attendees");
+  const sheet = book.addWorksheet(labels.paidAttendees);
   sheet.columns = [
-    { header: "Attendee name", key: "attendee", width: 26 },
-    { header: "Attendee email", key: "email", width: 30 },
-    { header: "Attendee phone", key: "phone", width: 19 },
-    { header: "Booking contact", key: "contactName", width: 24 },
-    { header: "Contact email", key: "contactEmail", width: 30 },
-    { header: "Contact phone", key: "contactPhone", width: 19 },
-    { header: "Booking reference", key: "bookingReference", width: 23 },
-    { header: "Ticket type", key: "ticketType", width: 24 },
-    { header: "Ticket code", key: "ticketCode", width: 22 },
-    { header: "Ticket status", key: "ticketStatus", width: 17 },
-    { header: "Payment method", key: "paymentMethod", width: 22 },
-    { header: "Amount", key: "amount", width: 16 },
-    { header: "Currency", key: "currency", width: 12 },
-    { header: "Transaction reference", key: "transactionReference", width: 26 },
-    { header: "Paid at", key: "paidAt", width: 23 },
-    { header: "Submitted at", key: "submittedAt", width: 23 },
+    ...labels.columns.map((header, index) => ({ header, key: ["attendee", "email", "phone", "contactName", "contactEmail", "contactPhone", "bookingReference", "ticketType", "ticketCode", "ticketStatus", "paymentMethod", "amount", "currency", "transactionReference", "paidAt", "submittedAt"][index], width: [26, 30, 19, 24, 30, 19, 23, 24, 22, 17, 22, 16, 12, 26, 23, 23][index] })),
   ];
-  sheet.spliceRows(1, 0, [eventName, "Paid attendees with approved payments"]);
+  sheet.spliceRows(1, 0, [eventName, labels.approvedPayments]);
   sheet.mergeCells("A1:P1");
   sheet.mergeCells("A2:P2");
   sheet.getRow(1).font = { bold: true, size: 16, color: { argb: "FF073D36" } };
@@ -78,11 +86,8 @@ async function makeExcel(eventName: string, rows: ExportRow[]) {
   return new Uint8Array(out);
 }
 
-function pdfText(value: string, font: fontkit.Font) {
-  return Array.from(value, char => font.hasGlyphForCodePoint(char.codePointAt(0)!) ? char : "?").join("");
-}
-
-async function makePdf(eventName: string, rows: ExportRow[]) {
+async function makePdf(eventName: string, rows: ExportRow[], language: ExportLanguage) {
+  const labels = translations[language];
   const pdf = await PDFDocument.create();
   pdf.setTitle(`${eventName} — Paid attendees`);
   pdf.setAuthor("TIKÉT");
@@ -90,12 +95,10 @@ async function makePdf(eventName: string, rows: ExportRow[]) {
   const fontBytes = await readFile(join(process.cwd(), "public/fonts/NotoSansEthiopic-Regular.ttf"));
   const unicode = fontkit.create(fontBytes);
   const font = await pdf.embedFont(fontBytes, { subset: true });
+  const regular = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  const columns = [
-    ["Attendee", 100], ["Email", 105], ["Phone", 58], ["Ticket type", 78],
-    ["Booking ref", 75], ["Ticket code", 68], ["Amount", 55],
-    ["Method", 58], ["Transaction ref", 100], ["Paid date", 105],
-  ] as const;
+  const widths = [100, 105, 58, 78, 75, 68, 55, 58, 100, 105] as const;
+  const columns = labels.pdfColumns.map((label, index) => [label, widths[index]] as const);
   const pageWidth = 846, pageHeight = 595, left = 22, top = 555, rowHeight = 20;
   const perPage = 23;
   const deep = rgb(7 / 255, 61 / 255, 54 / 255), muted = rgb(.36, .40, .38), line = rgb(.84, .87, .84);
@@ -103,13 +106,14 @@ async function makePdf(eventName: string, rows: ExportRow[]) {
   for (let pageIndex = 0; pageIndex < pages; pageIndex++) {
     const page = pdf.addPage([pageWidth, pageHeight]);
     const first = pageIndex * perPage;
-    page.drawText(pdfText(eventName, unicode), { x: left, y: top, size: 15, font, color: deep, maxWidth: 800 });
-    page.drawText(`Paid attendees: ${rows.length.toLocaleString()}  |  Exported ${new Date().toLocaleString("en-GB", { timeZone: "Africa/Addis_Ababa" })}  |  Page ${pageIndex + 1}/${pages}`, { x: left, y: top - 19, size: 7, font: bold, color: muted });
+    drawMixedPdfText(page, eventName, { x: left, y: top, size: 15, latinFont: regular, ethiopicFont: font, glyphFont: unicode, color: deep, maxWidth: 800 });
+    const exported = new Date().toLocaleString(language === "am" ? "am-ET" : "en-GB", { timeZone: "Africa/Addis_Ababa" });
+    drawMixedPdfText(page, labels.summary(rows.length, exported, pageIndex + 1, pages), { x: left, y: top - 19, size: 7, latinFont: regular, ethiopicFont: font, glyphFont: unicode, color: muted, maxWidth: 800 });
     let x = left;
     const headerY = top - 45;
     page.drawRectangle({ x: left, y: headerY - 5, width: 802, height: 19, color: deep });
     for (const [label, width] of columns) {
-      page.drawText(label, { x: x + 3, y: headerY, size: 6.2, font: bold, color: rgb(1, 1, 1), maxWidth: width - 6 });
+      drawMixedPdfText(page, label, { x: x + 3, y: headerY, size: 6.2, latinFont: bold, ethiopicFont: font, glyphFont: unicode, color: rgb(1, 1, 1), maxWidth: width - 6 });
       x += width;
     }
     const batch = rows.slice(first, first + perPage);
@@ -122,15 +126,12 @@ async function makePdf(eventName: string, rows: ExportRow[]) {
       let cellX = left;
       values.forEach((value, cellIndex) => {
         const width = columns[cellIndex][1];
-        const text = pdfText(value || "—", unicode);
-        let size = 5.7;
-        while (font.widthOfTextAtSize(text, size) > width - 7 && size > 4) size -= .25;
-        page.drawText(text, { x: cellX + 3, y, size, font, color: muted, maxWidth: width - 6 });
+        drawMixedPdfText(page, value || "—", { x: cellX + 3, y, size: 5.7, latinFont: regular, ethiopicFont: font, glyphFont: unicode, color: muted, maxWidth: width - 6 });
         cellX += width;
       });
       page.drawLine({ start: { x: left, y: y - 7 }, end: { x: left + 802, y: y - 7 }, thickness: .35, color: line });
     });
-    if (rows.length === 0) page.drawText("No approved paid attendees for this event.", { x: left, y: headerY - 36, size: 9, font, color: muted });
+    if (rows.length === 0) drawMixedPdfText(page, labels.empty, { x: left, y: headerY - 36, size: 9, latinFont: regular, ethiopicFont: font, glyphFont: unicode, color: muted, maxWidth: 800 });
   }
   return pdf.save();
 }
@@ -142,7 +143,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ even
     return NextResponse.json({ error: "Administrator access required." }, { status: 403 });
   }
   const { eventId } = await params;
-  const format = new URL(request.url).searchParams.get("format");
+  const search = new URL(request.url).searchParams;
+  const format = search.get("format");
+  const language: ExportLanguage = search.get("language") === "am" ? "am" : "en";
   if (format !== "xlsx" && format !== "pdf") return NextResponse.json({ error: "Choose xlsx or pdf format." }, { status: 400 });
 
   const event = await prisma.event.findFirst({ where: { id: eventId, organizationId: PLATFORM_ORGANIZATION_ID }, select: { id: true, name: true } });
@@ -185,7 +188,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ even
     }));
   });
 
-  const fileName = `${safeName(event.name)}-paid-attendees`;
-  if (format === "xlsx") return response(await makeExcel(event.name, rows), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", `${fileName}.xlsx`);
-  return response(await makePdf(event.name, rows), "application/pdf", `${fileName}.pdf`);
+  const fileName = `${safeName(event.name)}-paid-attendees${language === "am" ? "-am" : ""}`;
+  if (format === "xlsx") return response(await makeExcel(event.name, rows, language), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", `${fileName}.xlsx`);
+  return response(await makePdf(event.name, rows, language), "application/pdf", `${fileName}.pdf`);
 }

@@ -4,13 +4,10 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import QRCode from "qrcode";
 import { getTicketForToken } from "@/lib/tickets";
+import { drawMixedPdfText } from "@/lib/pdf-mixed-text";
 
 export const runtime = "nodejs";
 const fontkit = createRequire(import.meta.url)("@pdf-lib/fontkit") as typeof import("@pdf-lib/fontkit");
-
-function supportedText(value: string, font: fontkit.Font) {
-  return Array.from(value, character => font.hasGlyphForCodePoint(character.codePointAt(0)!) ? character : "?").join("");
-}
 
 export async function GET(request: Request, { params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
@@ -28,32 +25,33 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
   const unicodeFont = fontkit.create(fontBytes);
   const ethiopicFont = await pdf.embedFont(fontBytes, { subset: true });
   const serif = await pdf.embedFont(StandardFonts.TimesRoman);
-  const sans = ethiopicFont;
+  const sans = await pdf.embedFont(StandardFonts.Helvetica);
+  const sansBold = await pdf.embedFont(StandardFonts.HelveticaBold);
 
   page.drawRectangle({ x: 0, y: 0, width: 900, height, color: navy });
   page.drawRectangle({ x: 0, y: 0, width: 265, height, color: deep });
   page.drawSvgPath("M 260 0 C 307 62 290 112 260 164 C 229 215 232 273 199 330 L 224 330 C 257 274 252 216 283 164 C 315 112 332 62 285 0 Z", { color: gold });
   page.drawRectangle({ x: 744, y: 0, width: 156, height, color: rgb(23/255,107/255,69/255) });
 
-  page.drawText(supportedText(ticket.participant.fullName, unicodeFont), { x: 30, y: 274, size: 20, font: sans, color: gold, maxWidth: 215 });
-  page.drawText(supportedText(ticket.ticketCategory.name.toUpperCase(), unicodeFont), { x: 32, y: 251, size: 9, font: sans, color: ivory });
+  drawMixedPdfText(page, ticket.participant.fullName, { x: 30, y: 274, size: 20, latinFont: sans, ethiopicFont, glyphFont: unicodeFont, color: gold, maxWidth: 215 });
+  drawMixedPdfText(page, ticket.ticketCategory.name.toUpperCase(), { x: 32, y: 251, size: 9, latinFont: sansBold, ethiopicFont, glyphFont: unicodeFont, color: ivory, maxWidth: 215 });
   const qrBytes = await QRCode.toBuffer(token, { width: 300, margin: 1, errorCorrectionLevel: "Q" });
   const qr = await pdf.embedPng(qrBytes);
   page.drawImage(qr, { x: 33, y: 80, width: 113, height: 113 });
-  page.drawText(ticket.ticketCode, { x: 32, y: 61, size: 8, font: sans, color: ivory });
+  page.drawText(ticket.ticketCode, { x: 32, y: 61, size: 8, font: sansBold, color: ivory });
 
   page.drawEllipse({ x: 360, y: 248, xScale: 27, yScale: 27, borderColor: gold, borderWidth: 1.5 });
   page.drawText("T", { x: 351, y: 239, size: 17, font: serif, color: gold });
   page.drawText("TIKÉT", { x: 398, y: 261, size: 12, font: serif, color: gold, maxWidth: 300 });
-  page.drawText(supportedText(ticket.event.name, unicodeFont), { x: 398, y: 238, size: 17, font: sans, color: gold, maxWidth: 310 });
-  page.drawText("DATE", { x: 425, y: 136, size: 8, font: sans, color: gold });
-  page.drawText(ticket.event.startsAt.toLocaleDateString("am-ET", { dateStyle: "medium" }), { x: 425, y: 119, size: 10, font: sans, color: ivory, maxWidth: 260 });
-  page.drawText("LOCATION", { x: 425, y: 96, size: 8, font: sans, color: gold });
-  page.drawText(supportedText(ticket.event.location, unicodeFont), { x: 425, y: 79, size: 10, font: sans, color: ivory, maxWidth: 260 });
-  page.drawText(ticket.status.replaceAll("_", " "), { x: 425, y: 48, size: 8, font: sans, color: ivory });
+  drawMixedPdfText(page, ticket.event.name, { x: 398, y: 238, size: 17, latinFont: sans, ethiopicFont, glyphFont: unicodeFont, color: gold, maxWidth: 310 });
+  page.drawText("DATE", { x: 425, y: 136, size: 8, font: sansBold, color: gold });
+  drawMixedPdfText(page, ticket.event.startsAt.toLocaleDateString("am-ET", { dateStyle: "medium" }), { x: 425, y: 119, size: 10, latinFont: sans, ethiopicFont, glyphFont: unicodeFont, color: ivory, maxWidth: 260 });
+  page.drawText("LOCATION", { x: 425, y: 96, size: 8, font: sansBold, color: gold });
+  drawMixedPdfText(page, ticket.event.location, { x: 425, y: 79, size: 10, latinFont: sans, ethiopicFont, glyphFont: unicodeFont, color: ivory, maxWidth: 260 });
+  page.drawText(ticket.status.replaceAll("_", " "), { x: 425, y: 48, size: 8, font: sansBold, color: ivory });
   page.drawText("TIKÉT", { x: 793, y: 166, size: 19, font: serif, color: gold, rotate: degrees(90) });
-  page.drawText(ticket.event.startsAt.toLocaleDateString("am-ET", { dateStyle: "medium" }), { x: 842, y: 165, size: 8, font: sans, color: ivory, rotate: degrees(90) });
-  page.drawText(supportedText(ticket.event.location, unicodeFont), { x: 861, y: 165, size: 7, font: sans, color: ivory, rotate: degrees(90), maxWidth: 135 });
+  drawMixedPdfText(page, ticket.event.startsAt.toLocaleDateString("am-ET", { dateStyle: "medium" }), { x: 842, y: 165, size: 8, latinFont: sans, ethiopicFont, glyphFont: unicodeFont, color: ivory, rotate: degrees(90) });
+  drawMixedPdfText(page, ticket.event.location, { x: 861, y: 165, size: 7, latinFont: sans, ethiopicFont, glyphFont: unicodeFont, color: ivory, rotate: degrees(90), maxWidth: 135 });
 
   const bytes = await pdf.save();
   const body = new ArrayBuffer(bytes.byteLength);
