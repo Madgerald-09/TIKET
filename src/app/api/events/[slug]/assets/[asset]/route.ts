@@ -93,11 +93,13 @@ export async function GET(
   const body = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(body).set(bytes);
   const filename = safeFilename(termsFileName || "event-terms.pdf");
+  const versionedPublicPoster = asset === "poster" && isPublic
+    && new URL(request.url).searchParams.get("v") === objectKey;
   return new Response(body, {
     headers: {
       "Content-Type": contentType,
       "Content-Disposition": asset === "poster" ? "inline" : `attachment; filename="${filename}"`,
-      "Cache-Control": isPublic ? "public, max-age=300" : "private, no-store",
+      "Cache-Control": isPublic ? versionedPublicPoster ? "public, max-age=31536000, immutable" : "public, max-age=300" : "private, no-store",
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; sandbox",
     },

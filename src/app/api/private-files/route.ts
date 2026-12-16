@@ -16,13 +16,26 @@ export async function GET(request: Request) {
     if (error instanceof AuthorizationError) return new Response("Not found", { status: 404 });
     throw error;
   }
-  const proof = await prisma.paymentProof.findUnique({
-    where: { objectKey: key },
-    select: { contentType: true, originalName: true },
-  });
-  if (!proof) return new Response("Not found", { status: 404 });
+  const [proof, clarification] = await Promise.all([
+    prisma.paymentProof.findUnique({
+      where: { objectKey: key },
+      select: { contentType: true, originalName: true },
+    }),
+    prisma.paymentClarification.findUnique({
+      where: { objectKey: key },
+      select: { contentType: true, originalName: true },
+    }),
+  ]);
+  const file = proof || clarification;
+  if (!file) return new Response("Not found", { status: 404 });
   const bytes = await readPrivateObject(key);
   const body = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(body).set(bytes);
-  return new Response(body, { headers: { "Content-Type": proof.contentType, "Content-Disposition": `inline; filename="${proof.originalName.replace(/[\r\n"\\]/g, "_")}"`, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } });
+  const filename = (file.originalName || "payment-attachment").replace(/[\r\n"\\]/g, "_");
+  return new Response(body, { headers: {
+    "Content-Type": file.contentType || "application/octet-stream",
+    "Content-Disposition": `inline; filename="${filename}"`,
+    "Cache-Control": "private, no-store",
+    "X-Content-Type-Options": "nosniff",
+  } });
 }

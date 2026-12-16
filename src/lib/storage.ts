@@ -318,7 +318,10 @@ export async function getPrivateDownloadUrl(objectKey: string, filename: string)
   if (driver === "blob") await blobOptions();
   if (driver === "r2") getR2Client();
 
-  const expires = String(Math.floor(Date.now() / 1000) + 120);
+  // Admins may leave the review queue open while switching between records or
+  // viewing attachments over a slow connection. The download route still
+  // checks the administrator session and the file record on every request.
+  const expires = String(Math.floor(Date.now() / 1000) + 30 * 60);
   const params = new URLSearchParams({
     key: objectKey,
     expires,

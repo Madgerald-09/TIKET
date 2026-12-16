@@ -2,6 +2,11 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  serverExternalPackages: ["@pdf-lib/fontkit", "exceljs"],
+  images: {
+    minimumCacheTTL: 86400,
+    localPatterns: [{ pathname: "/api/events/*/assets/poster" }],
+  },
   experimental: {
     serverActions: { bodySizeLimit: "16mb" },
   },

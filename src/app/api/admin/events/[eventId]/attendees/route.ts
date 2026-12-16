@@ -29,7 +29,8 @@ function response(bytes: Uint8Array, type: string, filename: string) {
   return new Response(body, { headers: {
     "Content-Type": type,
     "Content-Disposition": `attachment; filename="${filename}"`,
-    "Cache-Control": "private, no-store",
+    "Content-Length": String(body.byteLength),
+    "Cache-Control": "private, no-store, no-transform",
     "X-Content-Type-Options": "nosniff",
   } });
 }
