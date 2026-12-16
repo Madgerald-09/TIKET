@@ -134,7 +134,7 @@ test("anonymous and forged database context cannot read private tenant rows", as
   const client = await app.connect();
   try {
     const publicEvents = await rows(client, "Event", "WHERE id IN ($1,$2)", [ids.eventA, ids.eventB]);
-    assert.deepEqual(publicEvents, [ids.eventA]);
+    assert.deepEqual(publicEvents, []);
     const forged = JSON.stringify({ actorId: ids.superAdmin });
     await client.query("BEGIN");
     await client.query("SELECT set_config('tiket.context', $1, true), set_config('tiket.context_sig', $2, true)", [forged, "0".repeat(64)]);

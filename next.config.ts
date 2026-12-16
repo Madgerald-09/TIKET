@@ -5,14 +5,6 @@ const nextConfig: NextConfig = {
   experimental: {
     serverActions: { bodySizeLimit: "16mb" },
   },
-  async redirects() {
-    return [
-      { source: "/organizations/:slug*", destination: "/", permanent: false },
-      { source: "/admin/organizations/:path*", destination: "/admin", permanent: false },
-      { source: "/dashboard/organizations/:path*", destination: "/dashboard", permanent: false },
-      { source: "/api/organizations/:path*", destination: "/404", permanent: false },
-    ];
-  },
   async headers() {
     const securityHeaders = [
       { key: "X-Content-Type-Options", value: "nosniff" },
