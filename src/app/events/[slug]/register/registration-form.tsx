@@ -15,7 +15,7 @@ export default function RegistrationForm({ eventSlug, categories, idempotencyKey
   const [busy, startTransition] = useTransition();
   const router = useRouter();
   const selected = categories.find(category => category.id === categoryId);
-  const soldOut = !!selected && selected.remaining < quantity;
+  const soldOut = !!selected && (selected.remaining === 0 || selected.remaining < quantity);
   const am = locale === "am";
 
   async function submit(formData: FormData) {
@@ -37,7 +37,7 @@ export default function RegistrationForm({ eventSlug, categories, idempotencyKey
     <input type="hidden" name="eventSlug" value={eventSlug}/><input type="hidden" name="idempotencyKey" value={idempotencyKey}/>
     <label className="block text-sm font-semibold text-[#4b5750]">{translate(locale,"ticketCategory")}<select name="ticketCategoryId" required value={categoryId} onChange={event=>setCategoryId(event.target.value)} className="mt-1.5 h-11 w-full rounded-lg border border-[#dce2dc] bg-white px-3">{categories.map(category=><option key={category.id} value={category.id}>{category.name} · {category.price===0?translate(locale,"freeEvent"):`${currency} ${category.price.toLocaleString(locale==="am"?"am-ET":"en")}`} · {category.remaining} {am?"ቀሪ":"left"}</option>)}</select></label>
     {selected?.description&&<p className="-mt-2 text-xs text-[var(--muted)]">{selected.description}</p>}
-    <label className="block text-sm font-semibold text-[#4b5750]">{translate(locale,"peopleCount")}<select value={quantity} onChange={event=>setQuantity(Number(event.target.value))} className="mt-1.5 h-11 w-full rounded-lg border border-[#dce2dc] bg-white px-3">{Array.from({length:Math.min(10,selected?.remaining||10)},(_,index)=>index+1).map(number=><option key={number} value={number}>{number}</option>)}</select></label>
+    <label className="block text-sm font-semibold text-[#4b5750]">{translate(locale,"peopleCount")}<select value={quantity} onChange={event=>setQuantity(Number(event.target.value))} className="mt-1.5 h-11 w-full rounded-lg border border-[#dce2dc] bg-white px-3">{Array.from({length:Math.min(10,Math.max(1,selected?.remaining||1))},(_,index)=>index+1).map(number=><option key={number} value={number}>{number}</option>)}</select></label>
     <p className="text-xs font-semibold uppercase tracking-wider text-[var(--forest)]">{translate(locale,"regContact")}</p>
     <Field name="contactName" label={translate(locale,"fullName")} required/><Field name="phone" label={translate(locale,"phone")} type="tel" required placeholder="+251 9..."/><Field name="email" label={translate(locale,"emailOptional")} type="email"/>
     <div><p className="mb-2 text-sm font-semibold text-[#4b5750]">{translate(locale,"ticketHolders")}</p><div className="space-y-2">{Array.from({length:quantity},(_,index)=><label key={index} className="block text-xs text-[var(--muted)]">{am?"ቲኬት":"Ticket"} {index+1}<input name="participantName" required minLength={2} maxLength={120} placeholder={am?"በቲኬቱ ላይ የሚታይ ሙሉ ስም":"Full name on ticket"} className="mt-1 h-10 w-full rounded-lg border border-[#dce2dc] px-3 text-sm text-[var(--charcoal)]"/></label>)}</div></div>

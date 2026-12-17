@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { PLATFORM_ORGANIZATION_ID } from "@/lib/platform";
 import { getRequestLocale } from "@/lib/locale";
 import { translate } from "@/lib/i18n";
+import { getPublicEventAvailability } from "@/lib/event-availability";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,7 @@ export default async function EventsPage() {
     orderBy: { startsAt: "asc" },
     take: 60,
   });
+  const availability = await getPublicEventAvailability(events.map(event => event.id));
 
   return <main className="mx-auto min-h-screen max-w-7xl px-4 pb-10 pt-5 sm:px-6 md:py-10">
     <Link href="/dashboard" className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-[var(--forest)] hover:underline">← {translate(locale, "home")}</Link>
@@ -53,6 +55,7 @@ export default async function EventsPage() {
 
       {events.length ? <div className="mt-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
         {events.map((event) => {
+          const remaining = availability.get(event.id) ?? 0;
           const lowestPrice = Number(event.ticketCategories[0]?.price || 0);
           const priceLabel = event.paymentMode === "FREE"
             ? translate(locale, "freeEvent")
@@ -69,7 +72,7 @@ export default async function EventsPage() {
               </div>
               <div className="p-4 sm:p-5">
                 <p className="flex min-w-0 items-center gap-2 text-sm text-[var(--muted)]"><MapPin size={16} className="shrink-0 text-[var(--forest)]"/><span className="truncate">{event.city || event.location}</span></p>
-                <div className="mt-4 flex items-center justify-between gap-3 border-t border-[var(--line)] pt-3.5"><span className="text-xs font-medium text-[var(--muted)]">{am ? "የሚገኙ ትኬቶች" : "Tickets available"}</span><span className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[var(--deep)] px-4 py-2 text-xs font-bold text-white transition group-hover:bg-[var(--forest)]">{am ? "ዝርዝሩን ይመልከቱ" : "Explore event"}<ArrowRight size={15}/></span></div>
+                <div className="mt-4 flex items-center justify-between gap-3 border-t border-[var(--line)] pt-3.5"><span className="text-xs font-medium text-[var(--muted)]">{remaining === 0 ? (am ? "ቦታ የለም" : "Sold out") : `${remaining.toLocaleString(am ? "am-ET" : "en")} ${am ? "ቦታዎች ቀርተዋል" : remaining === 1 ? "place left" : "places left"}`}</span><span className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[var(--deep)] px-4 py-2 text-xs font-bold text-white transition group-hover:bg-[var(--forest)]">{am ? "ዝርዝሩን ይመልከቱ" : "Explore event"}<ArrowRight size={15}/></span></div>
               </div>
             </Link>
           </article>;
