@@ -59,8 +59,8 @@ export default async function AdminPaymentQueue({ searchParams }: { searchParams
   const records = await Promise.all(payments.map(async payment => ({
     payment,
     destination: destination(payment.destinationSnapshot),
-    proofs: await Promise.all(payment.proofs.map(async proof => ({ ...proof, url: await getPrivateDownloadUrl(proof.objectKey, proof.originalName) }))),
-    clarifications: await Promise.all(payment.clarifications.map(async reply => ({ ...reply, url: reply.objectKey ? await getPrivateDownloadUrl(reply.objectKey, reply.originalName || "attachment") : null }))),
+    proofs: await Promise.all(payment.proofs.map(async proof => ({ ...proof, url: await getPrivateDownloadUrl(proof.objectKey) }))),
+    clarifications: await Promise.all(payment.clarifications.map(async reply => ({ ...reply, url: reply.objectKey ? await getPrivateDownloadUrl(reply.objectKey) : null }))),
   })));
   const resultMessages: Record<string, { tone: "success" | "warning" | "error"; text: string }> = {
     approved: { tone: "success", text: "Payment approved. Tickets have been issued and the attendee has been notified." },
