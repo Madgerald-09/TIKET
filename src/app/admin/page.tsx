@@ -69,11 +69,11 @@ export default async function PlatformAdminPage() {
   ];
 
   return (
-    <main className="mx-auto min-h-screen max-w-6xl px-5 py-7 md:px-8 md:py-10">
+    <main className="mx-auto min-h-screen max-w-6xl px-4 py-5 sm:px-5 sm:py-7 md:px-8 md:py-10">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-xs font-bold tracking-[.18em] text-[var(--forest)]">{translate(locale, "platformControlCenter")}</p>
-          <h1 className="serif mt-2 text-4xl text-[var(--deep)] md:text-5xl">{translate(locale, "administration")}</h1>
+          <h1 className="serif mt-2 text-3xl text-[var(--deep)] sm:text-4xl md:text-5xl">{translate(locale, "administration")}</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--muted)]">{translate(locale, "managePlatform")}</p>
         </div>
         <div className="flex items-center gap-2">
@@ -86,7 +86,7 @@ export default async function PlatformAdminPage() {
         </div>
       </header>
 
-      <section className="mt-7 rounded-3xl bg-[var(--deep)] p-6 text-white md:p-8">
+      <section className="mt-6 rounded-3xl bg-[var(--deep)] p-4 text-white sm:mt-7 sm:p-6 md:p-8">
         <div className="flex flex-wrap items-end justify-between gap-5">
           <div>
             <p className="text-xs font-bold tracking-[.16em] text-[var(--gold)]">{translate(locale, "platformTools")}</p>
@@ -101,7 +101,7 @@ export default async function PlatformAdminPage() {
             </Link>
           </div>
         </div>
-        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="mt-5 grid grid-cols-2 gap-2 sm:mt-6 sm:gap-3 sm:grid-cols-4">
           <Metric label={translate(locale, "events")} value={eventCount} />
           <Metric label={translate(locale, "bookings")} value={bookingCount} />
           <Metric label={translate(locale, "confirmedBookings")} value={confirmedBookings} />
@@ -120,7 +120,7 @@ export default async function PlatformAdminPage() {
             <Link
               key={href}
               href={href}
-              className="group rounded-2xl border border-[var(--line)] bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-[#b9c9bd] hover:shadow-md"
+              className="group rounded-2xl border border-[var(--line)] bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-[#b9c9bd] hover:shadow-md sm:p-5"
             >
               <div className="flex items-start justify-between gap-3">
                 <span className="grid size-11 place-items-center rounded-xl bg-[#eef4ee] text-[var(--forest)]">

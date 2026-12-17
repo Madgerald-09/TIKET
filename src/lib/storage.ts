@@ -1,5 +1,5 @@
 import "server-only";
-import { randomUUID, createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { del, get, put } from "@vercel/blob";
@@ -125,20 +125,6 @@ async function putR2Object(objectKey: string, bytes: Uint8Array, contentType: st
     ContentType: contentType,
     Metadata: { sha256 },
   }));
-}
-
-function privateFileSignature(objectKey: string, expires: string) {
-  const secret = process.env.PRIVATE_FILE_SECRET;
-  if (!secret || secret.length < 32) throw new Error("PRIVATE_FILE_SECRET must contain at least 32 characters");
-  return createHmac("sha256", secret).update(`${objectKey}:${expires}`).digest("base64url");
-}
-
-export function verifyPrivateFileSignature(objectKey: string, expires: string, signature: string) {
-  if (!paymentProofObjectKeyPattern.test(objectKey)) return false;
-  if (!/^\d{10,13}$/.test(expires) || Number(expires) < Date.now() / 1000 || Number(expires) > Date.now() / 1000 + 130) return false;
-  const actual = Buffer.from(signature);
-  const expected = Buffer.from(privateFileSignature(objectKey, expires));
-  return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
 const allowed = {
@@ -312,22 +298,11 @@ export async function deletePrivateObject(objectKey: string) {
   await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: objectKey }));
 }
 
-export async function getPrivateDownloadUrl(objectKey: string, filename: string) {
+export async function getPrivateDownloadUrl(objectKey: string) {
   assertPaymentProofObjectKey(objectKey);
-  const driver = storageDriver();
-  if (driver === "blob") await blobOptions();
-  if (driver === "r2") getR2Client();
-
-  // Admins may leave the review queue open while switching between records or
-  // viewing attachments over a slow connection. The download route still
-  // checks the administrator session and the file record on every request.
-  const expires = String(Math.floor(Date.now() / 1000) + 30 * 60);
-  const params = new URLSearchParams({
-    key: objectKey,
-    expires,
-    signature: privateFileSignature(objectKey, expires),
-    filename: filename.replace(/[\r\n"\\]/g, "_"),
-  });
+  // This URL does not expire. The API rechecks administrator access and the
+  // database record on every request, so old review pages remain usable.
+  const params = new URLSearchParams({ key: objectKey });
   return `/api/private-files?${params.toString()}`;
 }
 

@@ -110,3 +110,19 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   :where(a[href], button:not(:disabled)) { transition: none; }
   :where(a[href]:active, button:not(:disabled):active) { transform: none; }
 }
+
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 10000;
+  transform: translateY(-160%);
+  border-radius: 10px;
+  background: var(--gold);
+  padding: 10px 14px;
+  color: var(--deep);
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: 0 4px 18px #001f2033;
+}
+.skip-link:focus { transform: translateY(0); }

@@ -11,5 +11,9 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const locale = await resolveLocale();
-  return <html lang={locale}><body><div className="pb-24 md:pb-0">{children}</div><GlobalNavigation unreadCount={0} locale={locale}/></body></html>;
+  return <html lang={locale}><body>
+    <a href="#main-content" className="skip-link">Skip to main content</a>
+    <div id="main-content">{children}</div>
+    <GlobalNavigation unreadCount={0} locale={locale}/>
+  </body></html>;
 }

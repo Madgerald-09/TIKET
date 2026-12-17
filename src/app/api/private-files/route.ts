@@ -1,15 +1,13 @@
 import { AuthorizationError, requireSystemAdministrator } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
-import { readPrivateObject, verifyPrivateFileSignature } from "@/lib/storage";
+import { readPrivateObject } from "@/lib/storage";
 
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const key = url.searchParams.get("key") || "";
-  const expires = url.searchParams.get("expires") || "";
-  const signature = url.searchParams.get("signature") || "";
-  if (!key.startsWith("payment-proofs/") || !verifyPrivateFileSignature(key, expires, signature)) return new Response("Not found", { status: 404 });
+  if (!key.startsWith("payment-proofs/")) return new Response("Not found", { status: 404 });
   try {
     await requireSystemAdministrator();
   } catch (error) {
@@ -28,7 +26,12 @@ export async function GET(request: Request) {
   ]);
   const file = proof || clarification;
   if (!file) return new Response("Not found", { status: 404 });
-  const bytes = await readPrivateObject(key);
+  let bytes: Uint8Array;
+  try {
+    bytes = await readPrivateObject(key);
+  } catch {
+    return new Response("Attachment is no longer available in storage.", { status: 404 });
+  }
   const body = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(body).set(bytes);
   const filename = (file.originalName || "payment-attachment").replace(/[\r\n"\\]/g, "_");
