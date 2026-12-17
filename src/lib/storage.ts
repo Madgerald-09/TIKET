@@ -23,6 +23,7 @@ let r2Client: { client: S3Client; bucket: string } | undefined;
 
 const paymentProofObjectKeyPattern = /^payment-proofs\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}$/i;
 const eventAssetObjectKeyPattern = /^event-assets\/[a-z0-9_-]{1,64}\/[0-9a-f-]{36}$/i;
+const profilePhotoObjectKeyPattern = /^profile-photos\/[a-z0-9_-]{1,64}\/[0-9a-f-]{36}$/i;
 
 function storageDriver(): StorageDriver {
   const configured = process.env.STORAGE_DRIVER;
@@ -55,9 +56,13 @@ function assertPaymentProofObjectKey(objectKey: string) {
 }
 
 function assertPrivateObjectKey(objectKey: string) {
-  if (!paymentProofObjectKeyPattern.test(objectKey) && !eventAssetObjectKeyPattern.test(objectKey)) {
+  if (!paymentProofObjectKeyPattern.test(objectKey) && !eventAssetObjectKeyPattern.test(objectKey) && !profilePhotoObjectKeyPattern.test(objectKey)) {
     throw new Error("Invalid private object key.");
   }
+}
+
+export function isProfilePhotoObjectKey(objectKey: string) {
+  return profilePhotoObjectKeyPattern.test(objectKey);
 }
 
 function assertEventAssetObjectKey(objectKey: string, organizationId: string) {
@@ -282,6 +287,31 @@ export async function storePaymentProof(file: File) {
   }
 
   return { objectKey, contentType, sizeBytes: bytes.length, sha256, originalName: file.name.slice(0, 180) || "receipt" };
+}
+
+export async function storeProfilePhoto(file: File, userId: string) {
+  const driver = storageDriver();
+  if (!file.size || file.size > 5 * 1024 * 1024) throw new Error("Choose a profile photo smaller than 5 MB.");
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const signatures: Record<string, (data: Uint8Array) => boolean> = {
+    "image/jpeg": data => data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff,
+    "image/png": data => data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4e && data[3] === 0x47 && data[4] === 0x0d && data[5] === 0x0a && data[6] === 0x1a && data[7] === 0x0a,
+    "image/webp": data => new TextDecoder().decode(data.slice(0, 4)) === "RIFF" && new TextDecoder().decode(data.slice(8, 12)) === "WEBP",
+  };
+  const contentType = signatures[file.type]?.(bytes) ? file.type : null;
+  if (!contentType) throw new Error("Upload a valid JPG, PNG, or WebP image.");
+  const objectKey = `profile-photos/${userId}/${randomUUID()}`;
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  if (driver === "local") {
+    const filePath = localPath(objectKey);
+    await mkdir(path.dirname(filePath), { recursive: true, mode: 0o700 });
+    await writeFile(filePath, bytes, { flag: "wx", mode: 0o600 });
+  } else if (driver === "blob") {
+    await put(objectKey, Buffer.from(bytes), { ...await blobOptions(), access: "private", contentType, addRandomSuffix: false, allowOverwrite: false });
+  } else {
+    await putR2Object(objectKey, bytes, contentType, sha256);
+  }
+  return { objectKey, contentType };
 }
 
 export async function deletePrivateObject(objectKey: string) {
