@@ -76,6 +76,7 @@ enum WaitlistStatus {
 }
 enum RefundStatus {
   PENDING
+  MORE_INFO_REQUESTED
   APPROVED
   REJECTED
   COMPLETED
@@ -110,6 +111,7 @@ enum NotificationType {
   ORGANIZATION_RESPONSE
   EVENT_REVIEW
   SUPPORT_REPLY
+  SUPPORT_REQUEST
 }
 enum DeliveryStatus {
   PENDING

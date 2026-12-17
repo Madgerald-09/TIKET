@@ -16,6 +16,7 @@ import {
   UserCog,
   Users,
   WalletCards,
+  RotateCcw,
 } from "lucide-react";
 import { requireSystemAdministrator } from "@/lib/authorization";
 import { PLATFORM_ORGANIZATION_ID } from "@/lib/platform";
@@ -39,17 +40,19 @@ export default async function PlatformAdminPage() {
     userCount,
     unread,
     pendingPayments,
+    pendingRefunds,
+    customerServiceRequests,
     bookingCount,
     confirmedBookings,
-    supportRequests,
   ] = await Promise.all([
     prisma.event.count({ where: { organizationId: PLATFORM_ORGANIZATION_ID, archivedAt: null } }),
     prisma.user.count(),
     prisma.notification.count({ where: { userId: actor.id, readAt: null } }),
     prisma.payment.count({ where: { organizationId: PLATFORM_ORGANIZATION_ID, status: "PENDING" } }),
+    prisma.refund.count({ where: { organizationId: PLATFORM_ORGANIZATION_ID, status: { in: ["PENDING", "MORE_INFO_REQUESTED"] } } }),
+    prisma.supportRequest.count({ where: { status: { not: "RESOLVED" } } }),
     prisma.registration.count({ where: { organizationId: PLATFORM_ORGANIZATION_ID } }),
     prisma.registration.count({ where: { organizationId: PLATFORM_ORGANIZATION_ID, status: "APPROVED" } }),
-    prisma.supportRequest.count({ where: { status: { not: "RESOLVED" } } }),
   ]);
 
   const sections = [
@@ -58,12 +61,13 @@ export default async function PlatformAdminPage() {
     { href: "/admin/events?type=charity", title: translate(locale, "charity"), description: translate(locale, "manageCharity"), icon: HeartHandshake },
     { href: "/admin/bookings", title: translate(locale, "bookings"), description: translate(locale, "reviewBookings"), count: bookingCount, icon: TicketCheck },
     { href: "/admin/payments", title: translate(locale, "paymentVerification"), description: translate(locale, "checkPayments"), count: pendingPayments, icon: CreditCard },
+    { href: "/admin/refunds", title: "Refund requests", description: "Review customer refund requests and record outcomes.", count: pendingRefunds, icon: RotateCcw },
     { href: "/admin/users", title: translate(locale, "users"), description: translate(locale, "reviewUsers"), count: userCount, icon: Users },
     { href: "/admin/payment-settings", title: translate(locale, "paymentSettings"), description: translate(locale, "eventSpecificPayments"), icon: WalletCards },
     { href: "/admin/analytics", title: "Analytics", description: "View platform activity and performance.", icon: BarChart3 },
     { href: "/admin/administrators", title: "Administrators", description: "Manage platform administrator access.", icon: UserCog },
     { href: "/admin/audit", title: translate(locale, "auditHistory"), description: translate(locale, "auditDescription"), icon: ClipboardList },
-    { href: "/admin/support", title: translate(locale, "support"), description: translate(locale, "replySupport"), count: supportRequests, icon: CircleHelp },
+    { href: "/admin/support", title: "Customer service", description: "Read customer requests and send replies.", count: customerServiceRequests, icon: CircleHelp },
     { href: "/admin/settings#language", title: translate(locale, "languageSettings"), description: translate(locale, "defaultLanguageDescription"), icon: Languages },
     { href: "/admin/settings", title: translate(locale, "platformSettings"), description: translate(locale, "publicSiteSupport"), icon: Settings2 },
   ];

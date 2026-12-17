@@ -26,9 +26,14 @@ export async function requestRefund(formData: FormData) {
       include: { event: { select: { organizationId: true } }, payments: { where: { status: "APPROVED" }, orderBy: { submittedAt: "desc" }, take: 1 } },
     });
     if (!registration || registration.event.organizationId !== PLATFORM_ORGANIZATION_ID || registration.status !== "APPROVED" || registration.payments.length === 0) return "ineligible" as const;
-    const existing = await tx.refund.findFirst({ where: { registrationId: registration.id, status: { in: ["PENDING", "APPROVED"] } }, select: { id: true } });
-    if (existing) return "duplicate" as const;
-    const refund = await tx.refund.create({ data: {
+    const existing = await tx.refund.findFirst({ where: { registrationId: registration.id, status: { in: ["PENDING", "MORE_INFO_REQUESTED", "APPROVED"] } }, orderBy: { requestedAt: "desc" } });
+    if (existing && existing.status !== "MORE_INFO_REQUESTED") return "duplicate" as const;
+    const refund = existing ? await tx.refund.update({ where: { id: existing.id }, data: {
+      reason: `${existing.reason}\n\nAttendee response: ${reason}`,
+      status: "PENDING",
+      decisionNote: null,
+      updatedAt: new Date(),
+    } }) : await tx.refund.create({ data: {
       organizationId: registration.organizationId,
       registrationId: registration.id,
       paymentId: registration.payments[0].id,
@@ -36,13 +41,13 @@ export async function requestRefund(formData: FormData) {
       reason,
       activeKey: `${registration.id}:active`,
     } });
-    await tx.refundHistory.create({ data: { refundId: refund.id, toStatus: "PENDING", note: "Participant submitted a refund request." } });
+    await tx.refundHistory.create({ data: { refundId: refund.id, fromStatus: existing?.status ?? null, toStatus: "PENDING", note: existing ? "Attendee supplied the requested additional information." : "Participant submitted a refund request." } });
     await tx.auditLog.create({ data: { organizationId: registration.organizationId, action: "REFUND_REQUESTED", targetType: "Refund", targetId: refund.id } });
     await notifyPlatformAdministrators(tx, registration.organizationId, {
       type: "REFUND_STATUS",
       title: "Refund request needs review",
       body: `A refund was requested for registration ${registration.reference}.`,
-      href: "/admin/bookings",
+      href: "/admin/refunds",
       data: { reference: registration.reference, refundId: refund.id },
     });
     if (session && !session.user.banned && session.user.emailVerified && registration.contactEmail

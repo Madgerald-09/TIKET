@@ -15,6 +15,7 @@ import {
   UserCog,
   Users,
   WalletCards,
+  RotateCcw,
   Menu,
   X,
 } from "lucide-react";
@@ -24,11 +25,12 @@ const items = [
   { href: "/admin/events", label: "Events", Icon: CalendarDays },
   { href: "/admin/bookings", label: "Bookings", Icon: TicketCheck },
   { href: "/admin/payments", label: "Payment review", Icon: CreditCard },
+  { href: "/admin/refunds", label: "Refund requests", Icon: RotateCcw },
   { href: "/admin/payment-settings", label: "Payment settings", Icon: WalletCards },
   { href: "/admin/users", label: "Users", Icon: Users },
   { href: "/admin/analytics", label: "Analytics", Icon: BarChart3 },
   { href: "/admin/audit", label: "Audit history", Icon: ClipboardList },
-  { href: "/admin/support", label: "Support", Icon: CircleHelp },
+  { href: "/admin/support", label: "Customer service", Icon: CircleHelp },
   { href: "/admin/administrators", label: "Administrators", Icon: UserCog },
   { href: "/admin/settings", label: "Settings", Icon: Settings2 },
 ] as const;
