@@ -9,6 +9,9 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     serverActions: { bodySizeLimit: "16mb" },
+    // The managed build runner does not capture stdout from child tsc processes;
+    // use the compiler API directly so production builds can type-check normally.
+    useTypeScriptCli: false,
   },
   async headers() {
     const securityHeaders = [

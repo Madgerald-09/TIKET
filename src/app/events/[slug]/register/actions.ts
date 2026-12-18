@@ -3,7 +3,6 @@
 import { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
 import { getCurrentSession } from "@/lib/authorization";
-import { redirect } from "next/navigation";
 import { withDatabaseContext, withExplicitRlsTransaction, withRlsTransaction } from "@/lib/prisma";
 import { issueTicket } from "@/lib/tickets";
 import { canReserveCapacity } from "@/lib/capacity";
@@ -38,9 +37,7 @@ export async function submitEventRegistration(formData: FormData) {
   const input = parsed.data;
   const normalizedPhone = input.phone.replace(/[\s()-]/g, "");
   const session = await getCurrentSession();
-  if (!session || session.user.banned) redirect("/login");
-  if (!session.user.emailVerified) redirect("/login?verify=1");
-  const ownerUserId = session.user.id;
+  const ownerUserId = session && !session.user.banned && session.user.emailVerified ? session.user.id : undefined;
 
   try {
     const result = await withExplicitRlsTransaction({ actorId: ownerUserId, idempotencyKey: input.idempotencyKey }, async tx => {
@@ -78,16 +75,14 @@ export async function submitEventRegistration(formData: FormData) {
       try { checkout = calculateEventCheckout({ unitPrice: Number(category.price), quantity: input.participantNames.length }); }
       catch (error) { throw new RegistrationError(error instanceof Error ? error.message : "Invalid ticket price or quantity."); }
       const { amount, free } = checkout;
-      if (input.participantNames.length > event.maxTicketsPerUser) throw new RegistrationError(`You can book up to ${event.maxTicketsPerUser} tickets for this event.`);
-      const alreadyBooked = await tx.registrationParticipant.count({ where: { registration: { eventId: event.id, userId: ownerUserId, status: { in: [...liveStatuses] } } } });
-      if (alreadyBooked + input.participantNames.length > event.maxTicketsPerUser) throw new RegistrationError(`You can book up to ${event.maxTicketsPerUser} tickets for this event.`);
+      if (input.participantNames.length > event.maxTicketsPerUser) throw new RegistrationError(`You can book up to ${event.maxTicketsPerUser} tickets in one booking.`);
       const paymentMethod = free ? null : await tx.paymentMethod.findFirst({ where: { eventId: event.id, active: true }, orderBy: { createdAt: "asc" } });
       if (!free && !paymentMethod) throw new RegistrationError("This paid event has no active payment method yet.");
       const destinationSnapshot = paymentMethod ? snapshotPaymentDestination(paymentMethod) : undefined;
       const registration = await tx.registration.create({
         data: {
           organizationId: event.organizationId,
-          userId: ownerUserId,
+          ...(ownerUserId ? { userId: ownerUserId } : {}),
           eventId: event.id,
           reference,
           contactName: input.contactName,
@@ -112,7 +107,7 @@ export async function submitEventRegistration(formData: FormData) {
         href: "/admin/payments",
         data: { reference, eventSlug: event.slug },
       });
-      await createNotifications(tx, [ownerUserId], {
+      if (ownerUserId) await createNotifications(tx, [ownerUserId], {
         organizationId: event.organizationId,
         type: free ? "TICKET" : "REGISTRATION",
         title: free ? "Your event tickets are ready" : "Registration received",

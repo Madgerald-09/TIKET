@@ -31,7 +31,7 @@ export default async function PlatformAdminPage() {
   try {
     actor = await requireSystemAdministrator();
   } catch {
-    redirect("/dashboard");
+    redirect("/admin/login");
   }
 
   const locale = await getRequestLocale();

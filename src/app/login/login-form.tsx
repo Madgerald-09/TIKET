@@ -35,7 +35,7 @@ export default function LoginForm({ locale, emailVerified, verificationRequired 
           : message);
         return;
       }
-      router.replace("/dashboard");
+      router.replace("/admin");
       router.refresh();
     } catch {
       setError("Could not reach the sign in service. Check your connection and try again.");
@@ -68,6 +68,18 @@ export default function LoginForm({ locale, emailVerified, verificationRequired 
     }
   }
 
+  async function requestPasswordSetup() {
+    if (!email) { setError("Enter the approved administrator email first."); return; }
+    setResendBusy(true);
+    setError("");
+    try {
+      const result = await authClient.requestPasswordReset({ email, redirectTo: `${window.location.origin}/admin/reset-password` });
+      if (result.error) { setError(result.error.message || "Could not send a password setup email."); return; }
+      setNotice("If this is an approved administrator email, a password setup link is on its way. Verify the email address first if you have not already.");
+    } catch { setError("Could not send the password setup email. Try again later."); }
+    finally { setResendBusy(false); }
+  }
+
   return (
     <main className="mx-auto flex min-h-screen max-w-lg items-center px-5 py-10">
       <section className="w-full rounded-2xl border border-[#e6e8e2] bg-white p-7 shadow-xl sm:p-8 md:p-10">
@@ -78,7 +90,7 @@ export default function LoginForm({ locale, emailVerified, verificationRequired 
         <p className="mt-10 text-xs font-bold tracking-[.18em] text-[var(--forest)]">{am ? "የTIKÉT መለያ" : "TIKÉT ACCOUNT"}</p>
         <h1 className="serif mt-2 text-3xl text-[var(--deep)]">{translate(locale, "welcomeBack")}</h1>
         <p className="mt-2 text-sm leading-6 text-[var(--muted)]">
-          {translate(locale, "signInDescription")}
+          {am ? "የተፈቀደ አስተዳዳሪ ኢሜይልዎን በመጠቀም ይግቡ።" : "Sign in with an approved administrator email address."}
         </p>
 
         <form action={signIn} className="mt-7 space-y-4">
@@ -139,11 +151,12 @@ export default function LoginForm({ locale, emailVerified, verificationRequired 
           >
             {busy ? translate(locale, "signingIn") : translate(locale, "signIn")}
           </button>
+          <button type="button" disabled={resendBusy} onClick={requestPasswordSetup} className="w-full rounded-lg border border-[var(--line)] px-4 py-2.5 text-sm font-semibold text-[var(--forest)] disabled:opacity-60">
+            {resendBusy ? "Sending…" : "Set or reset administrator password"}
+          </button>
         </form>
 
-        <p className="mt-5 text-sm text-[var(--muted)]">
-          {translate(locale, "newToTiket")} <Link className="font-semibold text-[var(--forest)]" href="/register">{translate(locale, "signUp")}</Link>
-        </p>
+        <p className="mt-5 text-xs leading-5 text-[var(--muted)]">{am ? "የአስተዳዳሪ መዳረሻ ከሌለዎት የመድረክ አስተዳዳሪን ያነጋግሩ።" : "Administrator access is granted by a platform administrator. This sign-in does not create a customer account."}</p>
       </section>
     </main>
   );
