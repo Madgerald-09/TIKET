@@ -388,6 +388,7 @@ model Registration {
   contactPhone   String
   contactEmail   String?
   ticketDelivery String             @default("EMAIL")
+  ticketDeliveryContact String?
   status         RegistrationStatus @default(AWAITING_PAYMENT)
   expectedAmount Decimal            @db.Decimal(12, 2)
   reservationExpiresAt DateTime?

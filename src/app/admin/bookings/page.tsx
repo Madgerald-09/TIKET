@@ -38,7 +38,7 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
             <td className="px-4 py-3">{row.createdAt.toLocaleDateString("en", { timeZone: "Africa/Addis_Ababa" })}</td>
             <td className="px-4 py-3">{row.status.replaceAll("_", " ")}</td>
             <td className="px-4 py-3">{payment ? <><b>{payment.status.replaceAll("_", " ")}</b><span className="block text-xs text-[var(--muted)]">{row.event.currency} {Number(payment.amount).toLocaleString()}</span>{payment.status === "PENDING" && <Link className="mt-1 inline-block text-xs font-semibold text-[var(--forest)] underline" href={`/admin/payments?q=${encodeURIComponent(row.reference)}`}>Open receipt review →</Link>}</> : <span className="text-xs text-[var(--muted)]">No receipt submitted yet</span>}</td>
-            <td className="px-4 py-3">{row.ticketDelivery === "PHYSICAL" ? "Printed · collect at event" : "Email after approval"}</td>
+            <td className="px-4 py-3">{row.ticketDelivery === "PHYSICAL" ? "Printed · collect at event" : row.ticketDelivery === "EMAIL" ? `Email · ${row.contactEmail || "not supplied"}` : `${row.ticketDelivery}${row.ticketDeliveryContact ? ` · ${row.ticketDeliveryContact}` : ""}`}</td>
           </tr>;
         })}</tbody>
       </table>

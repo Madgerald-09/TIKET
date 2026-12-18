@@ -99,7 +99,7 @@ export async function decidePayment(formData: FormData): Promise<never> {
     }
   }
 
-  let delivery: "email-sent" | "physical-email-sent" | "physical" | "unavailable" | undefined;
+  let delivery: "email-sent" | "manual" | "physical" | "unavailable" | undefined;
   if (result === "approved" && deliveryDetails) delivery = await sendTicketDeliveryNotice(deliveryDetails);
 
   revalidatePath(returnPath);

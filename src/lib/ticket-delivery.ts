@@ -9,13 +9,9 @@ type DeliveryInput = {
   delivery: string;
 };
 
-export async function sendTicketDeliveryNotice(input: DeliveryInput): Promise<"email-sent" | "physical-email-sent" | "physical" | "unavailable"> {
-  if (input.delivery === "PHYSICAL") {
-    if (!input.email) return "physical";
-    const subject = `Your printed ticket is ready to collect: ${input.eventName}`;
-    const message = `Your payment is approved. Your printed ticket will be available at the event entrance. Bring your booking reference ${input.reference} and the phone number used for booking. Event: ${input.eventName}, ${input.eventDate.toLocaleString("en", { dateStyle: "long", timeStyle: "short", timeZone: "Africa/Addis_Ababa" })}.`;
-    return await send(input.email, subject, message, null) ? "physical-email-sent" : "unavailable";
-  }
+export async function sendTicketDeliveryNotice(input: DeliveryInput): Promise<"email-sent" | "manual" | "physical" | "unavailable"> {
+  if (input.delivery === "PHYSICAL") return "physical";
+  if (input.delivery !== "EMAIL") return "manual";
 
   if (!input.email) return "unavailable";
   const baseUrl = process.env.BETTER_AUTH_URL;

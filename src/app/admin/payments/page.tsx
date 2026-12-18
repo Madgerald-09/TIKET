@@ -75,7 +75,7 @@ export default async function AdminPaymentQueue({ searchParams }: { searchParams
   };
   const baseNotice = params.result ? resultMessages[params.result] : undefined;
   const notice = params.result === "approved" && params.delivery
-    ? { tone: params.delivery === "unavailable" ? "warning" as const : "success" as const, text: params.delivery === "email-sent" ? "Payment verified and approved. Tickets are issued and the ticket link was emailed." : params.delivery === "physical-email-sent" ? "Payment verified and approved. Print the ticket for the attendee; collection instructions were emailed." : params.delivery === "physical" ? "Payment verified and approved. Print the ticket for the attendee to collect at the event." : "Payment verified and approved. Tickets are issued, but email delivery failed. Use the event ticket page to print tickets and contact the attendee using the booking details." }
+    ? { tone: params.delivery === "unavailable" ? "warning" as const : "success" as const, text: params.delivery === "email-sent" ? "Payment verified and approved. Tickets are issued and the ticket link was emailed." : params.delivery === "manual" ? "Payment verified and approved. Print or open the ticket and send it using the attendee’s selected delivery channel and contact." : params.delivery === "physical" ? "Payment verified and approved. Print the ticket for the attendee to collect at the event." : "Payment verified and approved. Tickets are issued, but email delivery failed. Use the event ticket page to print tickets and contact the attendee using the booking details." }
     : baseNotice;
   const filters: { id: Filter; label: string; count: number }[] = [
     { id: "pending", label: "Awaiting review", count: pendingCount },
@@ -152,7 +152,7 @@ export default async function AdminPaymentQueue({ searchParams }: { searchParams
                   <Detail label="Payment method" value={payment.paymentMethod.name}/>
                   <div className="sm:col-span-2"><Detail label="Attendees and ticket types" value={payment.registration.participants.map(person => `${person.fullName} · ${person.ticketCategory.name}`).join(", ") || "No participants listed"}/></div>
                   {payment.registration.contactEmail && <Detail label="Contact email" value={payment.registration.contactEmail}/>}
-                  <Detail label="Ticket delivery" value={payment.registration.ticketDelivery === "PHYSICAL" ? "Printed ticket · collect at event" : "Email delivery"}/>
+                  <Detail label="Ticket delivery" value={`${deliveryLabel(payment.registration.ticketDelivery)}${payment.registration.ticketDeliveryContact ? ` · ${payment.registration.ticketDeliveryContact}` : payment.registration.ticketDelivery === "EMAIL" && payment.registration.contactEmail ? ` · ${payment.registration.contactEmail}` : ""}`}/>
                   {payment.verifier && <Detail label="Reviewed by" value={payment.verifier.name}/>}
                 </dl>
                 {needsInfo && payment.verificationNote && <p className="mt-4 rounded-xl border border-[#ead9a6] bg-[#fffbef] p-3 text-sm leading-5 text-[#72591a]"><b>Information requested:</b> {payment.verificationNote}</p>}
@@ -197,4 +197,8 @@ function Metric({ icon, label, value, tone }: { icon: React.ReactNode; label: st
 
 function Detail({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
   return <div><dt className="text-xs text-[var(--muted)]">{label}</dt><dd className={`mt-1 break-words text-sm ${strong ? "font-bold text-[var(--deep)]" : "font-medium text-[#39453d]"}`}>{value}</dd></div>;
+}
+
+function deliveryLabel(value: string) {
+  return ({ EMAIL: "Email", TELEGRAM: "Telegram", WHATSAPP: "WhatsApp", PHYSICAL: "Printed · collect at event", OTHER: "Other messaging app" } as Record<string, string>)[value] || value;
 }
