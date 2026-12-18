@@ -18,8 +18,8 @@ function destination(value: Prisma.JsonValue | null): Destination {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Destination : {};
 }
 
-export default async function AdminPaymentQueue({ searchParams }: { searchParams: Promise<{ status?: string; q?: string; result?: string }> }) {
-  try { await requireSystemAdministrator(); } catch { redirect("/login"); }
+export default async function AdminPaymentQueue({ searchParams }: { searchParams: Promise<{ status?: string; q?: string; result?: string; delivery?: string }> }) {
+  try { await requireSystemAdministrator(); } catch { redirect("/admin/login"); }
   const params = await searchParams;
   const filter: Filter = params.status === "needs-info" || params.status === "history" ? params.status : "pending";
   const query = params.q?.trim().slice(0, 100) || "";
@@ -73,7 +73,10 @@ export default async function AdminPaymentQueue({ searchParams }: { searchParams
     failed: { tone: "error", text: "The review could not be saved. No approval was recorded; please refresh and try again." },
     "not-found": { tone: "error", text: "That payment is no longer available to review." },
   };
-  const notice = params.result ? resultMessages[params.result] : undefined;
+  const baseNotice = params.result ? resultMessages[params.result] : undefined;
+  const notice = params.result === "approved" && params.delivery
+    ? { tone: params.delivery === "unavailable" ? "warning" as const : "success" as const, text: params.delivery === "sent" ? "Payment approved, tickets issued, and delivery email sent." : params.delivery === "physical" ? "Payment approved. Tickets are ready for physical collection; print them from the event ticket page." : "Payment approved and tickets issued, but email delivery was unavailable. The booking and tickets remain available to print from the event ticket page." }
+    : baseNotice;
   const filters: { id: Filter; label: string; count: number }[] = [
     { id: "pending", label: "Awaiting review", count: pendingCount },
     { id: "needs-info", label: "Needs information", count: needsInfoCount },
@@ -149,6 +152,7 @@ export default async function AdminPaymentQueue({ searchParams }: { searchParams
                   <Detail label="Payment method" value={payment.paymentMethod.name}/>
                   <div className="sm:col-span-2"><Detail label="Attendees and ticket types" value={payment.registration.participants.map(person => `${person.fullName} · ${person.ticketCategory.name}`).join(", ") || "No participants listed"}/></div>
                   {payment.registration.contactEmail && <Detail label="Contact email" value={payment.registration.contactEmail}/>}
+                  <Detail label="Ticket delivery" value={payment.registration.ticketDelivery === "PHYSICAL" ? "Printed ticket · collect at event" : "Email delivery"}/>
                   {payment.verifier && <Detail label="Reviewed by" value={payment.verifier.name}/>}
                 </dl>
                 {needsInfo && payment.verificationNote && <p className="mt-4 rounded-xl border border-[#ead9a6] bg-[#fffbef] p-3 text-sm leading-5 text-[#72591a]"><b>Information requested:</b> {payment.verificationNote}</p>}

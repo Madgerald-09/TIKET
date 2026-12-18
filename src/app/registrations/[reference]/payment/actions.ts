@@ -117,7 +117,8 @@ export async function submitPaymentProof(formData: FormData) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return { ok: false as const, message: "That transaction reference has already been submitted." };
     if (error instanceof Error && /changed before submission|does not match registration total|registration deadline has passed|reservation expired/.test(error.message)) return { ok: false as const, message: error.message };
     if (error instanceof Error && /10 MB|valid JPG|storage is not configured/.test(error.message)) return { ok: false as const, message: error.message };
-    throw error;
+    console.error("Payment proof submission failed", error instanceof Error ? error.name : "Unknown error");
+    return { ok: false as const, message: "We could not save your receipt. No payment review was created. Check your connection and try again; if it continues, contact support with your booking reference." };
   }
   });
 }

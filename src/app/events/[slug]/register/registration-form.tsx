@@ -10,6 +10,7 @@ type Category = { id: string; name: string; description: string | null; price: n
 export default function RegistrationForm({ eventSlug, categories, idempotencyKey, currency, locale }: { eventSlug: string; categories: Category[]; idempotencyKey: string; currency: string; locale: Locale }) {
   const [quantity, setQuantity] = useState(1);
   const [categoryId, setCategoryId] = useState(categories[0]?.id || "");
+  const [ticketDelivery, setTicketDelivery] = useState<"EMAIL" | "PHYSICAL">("EMAIL");
   const [error, setError] = useState("");
   const [waitlistMessage, setWaitlistMessage] = useState("");
   const [busy, startTransition] = useTransition();
@@ -18,11 +19,17 @@ export default function RegistrationForm({ eventSlug, categories, idempotencyKey
   const soldOut = !!selected && (selected.remaining === 0 || selected.remaining < quantity);
   const am = locale === "am";
 
-  async function submit(formData: FormData) {
+  function submit(formData: FormData) {
     setError("");
-    const result = await submitEventRegistration(formData);
-    if (!result.ok) { setError(result.message); return; }
-    router.push(`/registrations/${result.reference}`);
+    startTransition(async () => {
+      try {
+        const result = await submitEventRegistration(formData);
+        if (!result.ok) { setError(result.message); return; }
+        router.push(`/registrations/${result.reference}`);
+      } catch {
+        setError("We could not complete the booking just now. Your card or account has not been charged. Please try again, or contact support if this keeps happening.");
+      }
+    });
   }
   async function joinWaitlist(formData: FormData) {
     setWaitlistMessage(""); setError("");
@@ -39,7 +46,8 @@ export default function RegistrationForm({ eventSlug, categories, idempotencyKey
     {selected?.description&&<p className="-mt-2 text-xs text-[var(--muted)]">{selected.description}</p>}
     <label className="block text-sm font-semibold text-[#4b5750]">{translate(locale,"peopleCount")}<select value={quantity} onChange={event=>setQuantity(Number(event.target.value))} className="mt-1.5 h-11 w-full rounded-lg border border-[#dce2dc] bg-white px-3">{Array.from({length:Math.min(10,Math.max(1,selected?.remaining||1))},(_,index)=>index+1).map(number=><option key={number} value={number}>{number}</option>)}</select></label>
     <p className="text-xs font-semibold uppercase tracking-wider text-[var(--forest)]">{translate(locale,"regContact")}</p>
-    <Field name="contactName" label={translate(locale,"fullName")} required/><Field name="phone" label={translate(locale,"phone")} type="tel" required placeholder="+251 9..."/><Field name="email" label={translate(locale,"emailOptional")} type="email"/>
+    <Field name="contactName" label={translate(locale,"fullName")} required/><Field name="phone" label={translate(locale,"phone")} type="tel" required placeholder="+251 9..."/><Field name="email" label={ticketDelivery === "EMAIL" ? "Email for ticket delivery" : "Email (optional)"} type="email" required={ticketDelivery === "EMAIL"} autoComplete="email"/>
+    <label className="block text-sm font-semibold text-[#4b5750]">Ticket delivery<select name="ticketDelivery" value={ticketDelivery} onChange={event=>setTicketDelivery(event.target.value as "EMAIL" | "PHYSICAL")} className="mt-1.5 h-11 w-full rounded-lg border border-[#dce2dc] bg-white px-3"><option value="EMAIL">Send my ticket to my email</option><option value="PHYSICAL">Collect a printed ticket at the event</option></select><span className="mt-1 block text-xs font-normal text-[var(--muted)]">If you choose collection, bring your booking reference and phone number. Tickets are issued after payment approval.</span></label>
     <div><p className="mb-2 text-sm font-semibold text-[#4b5750]">{translate(locale,"ticketHolders")}</p><div className="space-y-2">{Array.from({length:quantity},(_,index)=><label key={index} className="block text-xs text-[var(--muted)]">{am?"ቲኬት":"Ticket"} {index+1}<input name="participantName" required minLength={2} maxLength={120} placeholder={am?"በቲኬቱ ላይ የሚታይ ሙሉ ስም":"Full name on ticket"} className="mt-1 h-10 w-full rounded-lg border border-[#dce2dc] px-3 text-sm text-[var(--charcoal)]"/></label>)}</div></div>
     {selected&&<div className="flex justify-between border-t border-[var(--line)] pt-3 text-sm"><span className="text-[var(--muted)]">{translate(locale,"totalDue")}</span><b className="text-[var(--deep)]">{selected.price===0?translate(locale,"freeEvent"):`${currency} ${(selected.price*quantity).toLocaleString(locale==="am"?"am-ET":"en")}`}</b></div>}
     {selected&&selected.price>0&&<p className="rounded-lg bg-[#f5f2e9] p-3 text-xs leading-5 text-[#5b6257]">{translate(locale,"directPayment")} {translate(locale,"receiptNotConfirm")}</p>}

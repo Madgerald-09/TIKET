@@ -9,6 +9,7 @@ import { prisma, withExplicitRlsTransaction } from "@/lib/prisma";
 import { issueTicket } from "@/lib/tickets";
 import { notifyRegistrationContact } from "@/lib/notifications";
 import { PLATFORM_ORGANIZATION_ID } from "@/lib/platform";
+import { sendTicketDeliveryNotice } from "@/lib/ticket-delivery";
 
 const decisionSchema = z.object({
   paymentId: z.cuid(),
@@ -41,10 +42,11 @@ export async function decidePayment(formData: FormData): Promise<never> {
   }
 
   let result: ReviewResult;
+  let deliveryDetails: { email: string | null; reference: string; eventName: string; eventDate: Date; delivery: string } | undefined;
   try {
     result = await withExplicitRlsTransaction({ actorId }, async tx => {
       await tx.$queryRaw`SELECT "id" FROM "Registration" WHERE "id" = ${payment.registrationId} FOR UPDATE`;
-      const current = await tx.payment.findUnique({ where: { id: paymentId }, include: { registration: { include: { participants: true } }, clarifications: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } } } });
+      const current = await tx.payment.findUnique({ where: { id: paymentId }, include: { registration: { include: { event: { select: { name: true, startsAt: true } }, participants: true } }, clarifications: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } } } });
       if (!current) return "already-reviewed";
       if (current.status === "MORE_INFO_REQUESTED") {
         const latestReply = current.clarifications[0];
@@ -62,6 +64,7 @@ export async function decidePayment(formData: FormData): Promise<never> {
         for (const participant of current.registration.participants) {
           await issueTicket(tx, { organizationId: current.organizationId, eventId: current.registration.eventId, registrationId: current.registrationId, participantId: participant.id, ticketCategoryId: participant.ticketCategoryId });
         }
+        deliveryDetails = { email: current.registration.contactEmail, reference: current.registration.reference, eventName: current.registration.event.name, eventDate: current.registration.event.startsAt, delivery: current.registration.ticketDelivery };
       }
 
       await tx.auditLog.create({ data: { actorId, organizationId: current.organizationId, action: `PAYMENT_${decision}`, targetType: "Payment", targetId: paymentId, metadata: { registrationId: current.registrationId, amount: Number(current.amount), note: note || null } } });
@@ -96,10 +99,14 @@ export async function decidePayment(formData: FormData): Promise<never> {
     }
   }
 
+  let delivery: "sent" | "physical" | "unavailable" | undefined;
+  if (result === "approved" && deliveryDetails) delivery = await sendTicketDeliveryNotice(deliveryDetails);
+
   revalidatePath(returnPath);
   revalidatePath("/admin");
   revalidatePath("/admin/payments");
   revalidatePath("/dashboard/organizations");
   const query = new URLSearchParams({ result });
+  if (delivery) query.set("delivery", delivery);
   redirect(`${returnPath}?${query.toString()}`);
 }

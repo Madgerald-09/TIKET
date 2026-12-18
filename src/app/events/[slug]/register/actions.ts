@@ -17,6 +17,7 @@ const schema = z.object({
   contactName: z.string().trim().min(2).max(120),
   phone: z.string().trim().min(7).max(32),
   email: z.email().optional().or(z.literal("")),
+  ticketDelivery: z.enum(["EMAIL", "PHYSICAL"]),
   participantNames: z.array(z.string().trim().min(2).max(120)).min(1).max(10),
   idempotencyKey: z.uuid(),
 });
@@ -30,11 +31,13 @@ export async function submitEventRegistration(formData: FormData) {
     contactName: formData.get("contactName"),
     phone: formData.get("phone"),
     email: formData.get("email") || "",
+    ticketDelivery: formData.get("ticketDelivery") || "EMAIL",
     participantNames: formData.getAll("participantName"),
     idempotencyKey: formData.get("idempotencyKey"),
   });
   if (!parsed.success) return { ok: false as const, message: "Check the registration details and try again." };
   const input = parsed.data;
+  if (input.ticketDelivery === "EMAIL" && !input.email) return { ok: false as const, message: "Enter an email address to receive your tickets, or choose physical collection." };
   const normalizedPhone = input.phone.replace(/[\s()-]/g, "");
   const session = await getCurrentSession();
   const ownerUserId = session && !session.user.banned && session.user.emailVerified ? session.user.id : undefined;
@@ -88,6 +91,7 @@ export async function submitEventRegistration(formData: FormData) {
           contactName: input.contactName,
           contactPhone: normalizedPhone,
           contactEmail: input.email || null,
+          ticketDelivery: input.ticketDelivery,
           status: free ? "APPROVED" : "AWAITING_PAYMENT",
           expectedAmount: amount,
           paymentMethodId: paymentMethod?.id ?? null,
