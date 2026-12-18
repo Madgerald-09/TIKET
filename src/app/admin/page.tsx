@@ -59,7 +59,7 @@ export default async function PlatformAdminPage() {
     { href: "/admin/events", title: translate(locale, "events"), description: translate(locale, "createEvents"), count: eventCount, icon: CalendarDays },
     { href: "/admin/events?type=trips", title: translate(locale, "trips"), description: translate(locale, "manageTrips"), icon: Compass },
     { href: "/admin/events?type=charity", title: translate(locale, "charity"), description: translate(locale, "manageCharity"), icon: HeartHandshake },
-    { href: "/admin/bookings", title: translate(locale, "bookings"), description: translate(locale, "reviewBookings"), count: bookingCount, icon: TicketCheck },
+    { href: "/admin/bookings", title: "Bookings", description: "View all confirmed event bookings.", count: bookingCount, icon: TicketCheck },
     { href: "/admin/payments", title: translate(locale, "paymentVerification"), description: translate(locale, "checkPayments"), count: pendingPayments, icon: CreditCard },
     { href: "/admin/refunds", title: "Refund requests", description: "Review customer refund requests and record outcomes.", count: pendingRefunds, icon: RotateCcw },
     { href: "/admin/users", title: translate(locale, "users"), description: translate(locale, "reviewUsers"), count: userCount, icon: Users },
@@ -107,7 +107,7 @@ export default async function PlatformAdminPage() {
         </div>
         <div className="mt-5 grid grid-cols-2 gap-2 sm:mt-6 sm:gap-3 sm:grid-cols-4">
           <Metric label={translate(locale, "events")} value={eventCount} />
-          <Metric label={translate(locale, "bookings")} value={bookingCount} />
+          <Metric label="Bookings" value={bookingCount} />
           <Metric label={translate(locale, "confirmedBookings")} value={confirmedBookings} />
           <Metric label={translate(locale, "paymentsToReview")} value={pendingPayments} />
         </div>
