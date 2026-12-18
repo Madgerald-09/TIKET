@@ -10,7 +10,7 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
   try { await requireSystemAdministrator(); } catch { redirect("/admin/login"); }
   const { user } = await searchParams;
   const rows = await prisma.registration.findMany({
-    where: { organizationId: PLATFORM_ORGANIZATION_ID, ...(user ? { userId: user } : {}) },
+    where: { organizationId: PLATFORM_ORGANIZATION_ID, status: { in: ["APPROVED", "REFUNDED"] }, ...(user ? { userId: user } : {}) },
     include: {
       user: { select: { id: true, name: true, email: true } },
       event: { select: { name: true, slug: true, currency: true } },
@@ -24,8 +24,8 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
   return <main className="mx-auto min-h-screen max-w-6xl px-5 py-8">
     <Link href="/admin" className="text-sm font-semibold text-[var(--forest)]">← Admin overview</Link>
     <p className="mt-8 text-xs font-bold tracking-[.16em] text-[var(--forest)]">PLATFORM OPERATIONS</p>
-    <h1 className="serif mt-2 text-4xl text-[var(--deep)]">Bookings</h1>
-    <p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--muted)]">Bookings and payments have separate steps. A booking is not approved when created. Once the attendee submits a receipt, it appears in <Link href="/admin/payments" className="font-semibold text-[var(--forest)] underline">Payment review</Link>; approve it there only after checking the transfer. Approval issues the tickets.</p>
+    <h1 className="serif mt-2 text-4xl text-[var(--deep)]">Confirmed bookings</h1>
+    <p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--muted)]">Only admin-approved paid registrations and confirmed free bookings appear here. Paid registrations stay out of bookings until an administrator verifies the submitted receipt. Review submitted receipts in <Link href="/admin/payments" className="font-semibold text-[var(--forest)] underline">Payment review</Link>; after approval the booking and tickets are created.</p>
     {user && <Link href="/admin/bookings" className="mt-3 inline-block text-sm font-semibold text-[var(--forest)]">Clear user filter</Link>}
     <div className="mt-6 overflow-x-auto rounded-2xl border border-[var(--line)] bg-white">
       <table className="w-full min-w-[1050px] text-left text-sm">
@@ -42,7 +42,7 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
           </tr>;
         })}</tbody>
       </table>
-      {!rows.length && <p className="p-8 text-center text-sm text-[var(--muted)]">No bookings yet.</p>}
+      {!rows.length && <p className="p-8 text-center text-sm text-[var(--muted)]">No confirmed bookings yet. Receipts awaiting a decision are in Payment review.</p>}
     </div>
   </main>;
 }

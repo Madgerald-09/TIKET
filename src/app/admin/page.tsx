@@ -51,7 +51,7 @@ export default async function PlatformAdminPage() {
     prisma.payment.count({ where: { organizationId: PLATFORM_ORGANIZATION_ID, status: "PENDING" } }),
     prisma.refund.count({ where: { organizationId: PLATFORM_ORGANIZATION_ID, status: { in: ["PENDING", "MORE_INFO_REQUESTED"] } } }),
     prisma.supportRequest.count({ where: { status: { not: "RESOLVED" } } }),
-    prisma.registration.count({ where: { organizationId: PLATFORM_ORGANIZATION_ID } }),
+    prisma.registration.count({ where: { organizationId: PLATFORM_ORGANIZATION_ID, status: { in: ["APPROVED", "REFUNDED"] } } }),
     prisma.registration.count({ where: { organizationId: PLATFORM_ORGANIZATION_ID, status: "APPROVED" } }),
   ]);
 
