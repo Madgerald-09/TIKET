@@ -16,7 +16,7 @@ export default async function PrintPaidEventTicketsPage({ params }: { params: Pr
   if (!event) notFound();
   const tickets = await prisma.ticket.findMany({
     where: { eventId, status: "ISSUED", registration: { status: "APPROVED", payments: { some: { status: "APPROVED" } } } },
-    include: { participant: { select: { fullName: true, phone: true, email: true, ticketCategory: { select: { name: true, price: true } }, registration: { select: { contactName: true, contactPhone: true, contactEmail: true } } } } },
+    include: { participant: { select: { fullName: true, phone: true, email: true, ticketCategory: { select: { name: true, price: true } }, registration: { select: { contactName: true, contactPhone: true, contactEmail: true, ticketDelivery: true } } } } },
     orderBy: [{ participant: { fullName: "asc" } }, { ticketCode: "asc" }],
   });
   const records = await Promise.all(tickets.map(async ticket => {
@@ -34,7 +34,7 @@ export default async function PrintPaidEventTicketsPage({ params }: { params: Pr
         const email = p.email || p.registration.contactEmail;
         return <article key={ticket.id} className="break-inside-avoid rounded-2xl border-2 border-[#073d36] bg-white p-4 shadow-sm print:mb-4 print:shadow-none">
           <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-[10px] font-bold tracking-[.16em] text-[#176b45]">TIKÉT · PAID TICKET</p><h2 className="serif mt-1 text-xl text-[#073d36]">{event.name}</h2><p className="mt-1 text-sm font-semibold">{p.fullName}</p><p className="text-xs text-[#59645e]">{p.ticketCategory.name} · {event.startsAt.toLocaleString("en", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Addis_Ababa" })}</p></div><img src={ticket.qr} alt={`Ticket QR code for ${p.fullName}`} width="92" height="92" className="size-[92px] shrink-0"/></div>
-          <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 border-t border-[#dce4dc] pt-2 text-xs"><p><b>Phone:</b> {phone}</p><p><b>Email:</b> {email || "—"}</p><p><b>Booking contact:</b> {p.registration.contactName}</p><p><b>Ticket code:</b> <span className="font-mono">{ticket.ticketCode}</span></p><p><b>Location:</b> {event.location}</p><p><b>Paid:</b> {event.currency} {Number(p.ticketCategory.price).toLocaleString()}</p></div>
+          <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 border-t border-[#dce4dc] pt-2 text-xs"><p><b>Phone:</b> {phone}</p><p><b>Email:</b> {email || "—"}</p><p><b>Booking contact:</b> {p.registration.contactName}</p><p><b>Delivery:</b> {p.registration.ticketDelivery === "PHYSICAL" ? "Printed · collect at event" : "Email"}</p><p><b>Ticket code:</b> <span className="font-mono">{ticket.ticketCode}</span></p><p><b>Location:</b> {event.location}</p><p><b>Paid:</b> {event.currency} {Number(p.ticketCategory.price).toLocaleString()}</p></div>
         </article>;
       })}
     </div>

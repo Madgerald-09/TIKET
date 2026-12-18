@@ -91,7 +91,7 @@ export async function submitPaymentProof(formData: FormData) {
         title: "Payment proof needs review",
         body: `A payment receipt was submitted for registration ${registration.reference}.`,
         href: "/admin/payments",
-        data: { reference: registration.reference },
+        data: { reference: registration.reference, registrationId: registration.id },
       });
       const ownerNotificationId = registration.userId && session?.user.id === registration.userId
         ? registration.userId
@@ -171,7 +171,7 @@ export async function submitPaymentClarification(formData: FormData) {
         title: "Attendee replied to a payment request",
         body: `An attendee replied to the information request for booking ${current.reference}.`,
         href: "/admin/payments?status=needs-info",
-        data: { reference: current.reference, paymentId: payment.id },
+        data: { reference: current.reference, paymentId: payment.id, registrationId: current.id },
       });
       if (current.userId) await createNotifications(tx, [current.userId], {
         organizationId: current.organizationId,

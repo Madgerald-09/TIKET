@@ -60,7 +60,7 @@ export default async function PaymentInstructionsPage({ params }: { params: Prom
               ["Pay the exact total.", "Transfer the amount shown above to the event account below."],
               ["Save your confirmation.", "Capture the amount, date, receiving account, and transaction number."],
               ["Upload your receipt.", "Add the transaction number and attach the screenshot in the form below."],
-              ["Wait for admin approval.", "An administrator checks the transfer manually. Tickets are issued after approval."],
+              ["Wait for admin approval.", `Your booking is not confirmed until an administrator verifies the transfer. After approval, ${registration.ticketDelivery === "PHYSICAL" ? "collect your printed ticket at the event" : `your ticket link will be sent to ${registration.contactEmail || "your email"}`}.`],
             ].map(([title, body], index) => <li key={title}><span className="payment-step-number">{index + 1}</span><p><b>{title}</b> {body}</p></li>)}
           </ol>
         </section>

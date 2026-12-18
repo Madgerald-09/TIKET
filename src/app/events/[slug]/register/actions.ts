@@ -109,7 +109,7 @@ export async function submitEventRegistration(formData: FormData) {
         title: "New event registration",
         body: `${input.contactName} registered ${registration.participants.length} participant${registration.participants.length === 1 ? "" : "s"} for ${event.name}.`,
         href: "/admin/payments",
-        data: { reference, eventSlug: event.slug },
+        data: { reference, eventSlug: event.slug, registrationId: registration.id },
       });
       if (ownerUserId) await createNotifications(tx, [ownerUserId], {
         organizationId: event.organizationId,
