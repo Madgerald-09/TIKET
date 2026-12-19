@@ -6,15 +6,12 @@ import {
   CalendarDays,
   CircleHelp,
   ClipboardList,
-  Compass,
   CreditCard,
-  HeartHandshake,
-  Languages,
+  QrCode,
   Settings2,
   ShieldCheck,
   TicketCheck,
   UserCog,
-  Users,
   WalletCards,
   RotateCcw,
 } from "lucide-react";
@@ -37,7 +34,6 @@ export default async function PlatformAdminPage() {
   const locale = await getRequestLocale();
   const [
     eventCount,
-    userCount,
     unread,
     pendingPayments,
     pendingRefunds,
@@ -46,7 +42,6 @@ export default async function PlatformAdminPage() {
     confirmedBookings,
   ] = await Promise.all([
     prisma.event.count({ where: { organizationId: PLATFORM_ORGANIZATION_ID, archivedAt: null } }),
-    prisma.user.count(),
     prisma.notification.count({ where: { userId: actor.id, readAt: null } }),
     prisma.payment.count({ where: { organizationId: PLATFORM_ORGANIZATION_ID, status: "PENDING" } }),
     prisma.refund.count({ where: { organizationId: PLATFORM_ORGANIZATION_ID, status: { in: ["PENDING", "MORE_INFO_REQUESTED"] } } }),
@@ -57,18 +52,15 @@ export default async function PlatformAdminPage() {
 
   const sections = [
     { href: "/admin/events", title: translate(locale, "events"), description: translate(locale, "createEvents"), count: eventCount, icon: CalendarDays },
-    { href: "/admin/events?type=trips", title: translate(locale, "trips"), description: translate(locale, "manageTrips"), icon: Compass },
-    { href: "/admin/events?type=charity", title: translate(locale, "charity"), description: translate(locale, "manageCharity"), icon: HeartHandshake },
     { href: "/admin/bookings", title: "Bookings", description: "View all confirmed event bookings.", count: bookingCount, icon: TicketCheck },
+    { href: "/admin/scanner", title: "Ticket scanner", description: "Scan ticket QR codes and record event entry.", icon: QrCode },
     { href: "/admin/payments", title: translate(locale, "paymentVerification"), description: translate(locale, "checkPayments"), count: pendingPayments, icon: CreditCard },
     { href: "/admin/refunds", title: "Refund requests", description: "Review customer refund requests and record outcomes.", count: pendingRefunds, icon: RotateCcw },
-    { href: "/admin/users", title: translate(locale, "users"), description: translate(locale, "reviewUsers"), count: userCount, icon: Users },
     { href: "/admin/payment-settings", title: translate(locale, "paymentSettings"), description: translate(locale, "eventSpecificPayments"), icon: WalletCards },
     { href: "/admin/analytics", title: "Analytics", description: "View platform activity and performance.", icon: BarChart3 },
     { href: "/admin/administrators", title: "Administrators", description: "Manage platform administrator access.", icon: UserCog },
     { href: "/admin/audit", title: translate(locale, "auditHistory"), description: translate(locale, "auditDescription"), icon: ClipboardList },
     { href: "/admin/support", title: "Customer service", description: "Read customer requests and send replies.", count: customerServiceRequests, icon: CircleHelp },
-    { href: "/admin/settings#language", title: translate(locale, "languageSettings"), description: translate(locale, "defaultLanguageDescription"), icon: Languages },
     { href: "/admin/settings", title: translate(locale, "platformSettings"), description: translate(locale, "publicSiteSupport"), icon: Settings2 },
   ];
 
@@ -100,6 +92,9 @@ export default async function PlatformAdminPage() {
           <div className="flex flex-wrap gap-2">
             <Link href="/admin/events/new" className="rounded-xl bg-[var(--gold)] px-4 py-2.5 text-sm font-bold text-[var(--deep)] transition hover:bg-white">
               Create event
+            </Link>
+            <Link href="/admin/scanner" className="rounded-xl border border-white/25 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10">
+              Scan ticket
             </Link>
             <Link href="/admin/payments" className="rounded-xl border border-white/25 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10">
               Review payments
