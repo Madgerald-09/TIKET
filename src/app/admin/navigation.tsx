@@ -102,7 +102,7 @@ export default function AdminNavigation({ children }: { children: React.ReactNod
           <div className="grid grid-cols-2 gap-2">
             {items.map(({ href, label, Icon }) => {
               const active = isActive(href);
-              return <Link key={href} href={href} aria-current={active ? "page" : undefined} onClick={() => setMenuOpen(false)} className={`flex min-h-12 items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold ${active ? "bg-[#edf5ef] text-[var(--forest)]" : "text-[var(--muted)] hover:bg-[#f5f7f3] hover:text-[var(--deep)]"}`}>
+              return <Link key={href} href={href} aria-current={active ? "page" : undefined} onClick={() => setMenuOpen(false)} className={`admin-sidebar-link flex min-h-12 items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold ${active ? "bg-[#edf5ef] text-[var(--forest)]" : "text-[var(--muted)] hover:bg-[#f5f7f3] hover:text-[var(--deep)]"}`}>
                 <Icon size={17} className="shrink-0" />{label}
               </Link>;
             })}
@@ -126,7 +126,7 @@ export default function AdminNavigation({ children }: { children: React.ReactNod
                   key={href}
                   href={href}
                   aria-current={active ? "page" : undefined}
-                  className={`flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-semibold transition md:w-full ${
+                  className={`admin-sidebar-link flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-semibold transition md:w-full ${
                     active
                       ? "bg-[#edf5ef] text-[var(--forest)]"
                       : "text-[var(--muted)] hover:bg-[#f5f7f3] hover:text-[var(--deep)]"

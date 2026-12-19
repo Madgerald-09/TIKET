@@ -62,15 +62,15 @@ export default async function EventsPage() {
             : lowestPrice === 0
               ? (am ? "ነፃ እና ክፍያ ያላቸው" : "Free & paid options")
               : `${event.currency} ${lowestPrice.toLocaleString(am ? "am-ET" : "en")}`;
-          return <article key={event.id} className="group overflow-hidden rounded-[24px] border border-[var(--line)] bg-white shadow-[0_6px_24px_rgba(7,61,54,.06)] transition duration-200 hover:-translate-y-1 hover:border-[#b7c9bb] hover:shadow-[0_18px_40px_rgba(7,61,54,.13)]">
+          return <article key={event.id} className="event-tile group">
             <Link href={`/events/${event.slug}`} aria-label={`${am ? "ዝግጅቱን ይመልከቱ" : "View event"}: ${event.name}`} className="block">
-              <div className="relative aspect-[16/10] overflow-hidden bg-gradient-to-br from-[#0b5146] via-[#176b55] to-[#132e46]">
+              <div className="event-tile-media relative aspect-[16/10] overflow-hidden bg-gradient-to-br from-[#0b5146] via-[#176b55] to-[#132e46]">
                 {event.posterKey ? <Image src={`/api/events/${encodeURIComponent(event.slug)}/assets/poster?v=${encodeURIComponent(event.posterKey)}`} alt={event.name} fill sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 33vw" className="object-cover transition duration-500 group-hover:scale-[1.03]" /> : <div aria-hidden="true" className="absolute inset-0 opacity-45" style={{ backgroundImage: "radial-gradient(#f4c542 1.4px,transparent 1.6px),linear-gradient(135deg,transparent 38%,#ffffff12 38% 39%,transparent 39% 61%,#ffffff12 61% 62%,transparent 62%)", backgroundSize: "22px 22px,100% 100%" }}><span className="serif absolute bottom-2 right-5 text-8xl text-[var(--gold)]/80">✥</span></div>}
                 <div className="absolute inset-0 bg-gradient-to-t from-[#071f1c]/80 via-transparent to-black/10" />
                 <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3.5 sm:p-4"><span className="max-w-[70%] truncate rounded-full border border-white/20 bg-[#073d36]/80 px-3 py-1.5 text-[11px] font-bold text-white backdrop-blur">{event.category.name}</span><span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--gold)] px-3 py-1.5 text-[11px] font-extrabold text-[var(--deep)]"><Ticket size={13}/>{priceLabel}</span></div>
                 <div className="absolute inset-x-4 bottom-4 text-white"><p className="flex items-center gap-1.5 text-xs font-semibold text-white/85"><CalendarDays size={14}/>{event.startsAt.toLocaleDateString(am ? "am-ET" : "en", { dateStyle: "medium", timeZone: "Africa/Addis_Ababa" })}</p><h3 className="serif mt-1 line-clamp-2 text-2xl leading-tight drop-shadow sm:text-[26px]">{event.name}</h3></div>
               </div>
-              <div className="p-4 sm:p-5">
+              <div className="event-tile-body">
                 <p className="flex min-w-0 items-center gap-2 text-sm text-[var(--muted)]"><MapPin size={16} className="shrink-0 text-[var(--forest)]"/><span className="truncate">{event.city || event.location}</span></p>
                 <div className="mt-4 flex items-center justify-between gap-3 border-t border-[var(--line)] pt-3.5"><span className="text-xs font-medium text-[var(--muted)]">{remaining === 0 ? (am ? "ቦታ የለም" : "Sold out") : `${remaining.toLocaleString(am ? "am-ET" : "en")} ${am ? "ቦታዎች ቀርተዋል" : remaining === 1 ? "place left" : "places left"}`}</span><span className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[var(--deep)] px-4 py-2 text-xs font-bold text-white transition group-hover:bg-[var(--forest)]">{am ? "ዝርዝሩን ይመልከቱ" : "Explore event"}<ArrowRight size={15}/></span></div>
               </div>

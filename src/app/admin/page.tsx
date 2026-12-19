@@ -73,7 +73,7 @@ export default async function PlatformAdminPage() {
   ];
 
   return (
-    <main className="mx-auto min-h-screen max-w-6xl px-4 py-5 sm:px-5 sm:py-7 md:px-8 md:py-10">
+    <main className="admin-content mx-auto min-h-screen max-w-6xl px-4 py-5 sm:px-5 sm:py-7 md:px-8 md:py-10">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-xs font-bold tracking-[.18em] text-[var(--forest)]">{translate(locale, "platformControlCenter")}</p>
@@ -90,8 +90,9 @@ export default async function PlatformAdminPage() {
         </div>
       </header>
 
-      <section className="mt-6 rounded-3xl bg-[var(--deep)] p-4 text-white sm:mt-7 sm:p-6 md:p-8">
-        <div className="flex flex-wrap items-end justify-between gap-5">
+      <section className="relative mt-6 overflow-hidden rounded-3xl bg-[var(--deep)] p-4 text-white shadow-[0_20px_55px_rgba(8,47,44,.16)] sm:mt-7 sm:p-6 md:p-8">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-2/3 opacity-25" style={{ backgroundImage: "radial-gradient(var(--gold) 1.2px,transparent 1.4px)", backgroundSize: "24px 24px", maskImage: "linear-gradient(to left,black,transparent)" }} />
+        <div className="relative flex flex-wrap items-end justify-between gap-5">
           <div>
             <p className="text-xs font-bold tracking-[.16em] text-[var(--gold)]">{translate(locale, "platformTools")}</p>
             <h2 className="serif mt-2 text-2xl md:text-3xl">{translate(locale, "administration")}</h2>
@@ -105,7 +106,7 @@ export default async function PlatformAdminPage() {
             </Link>
           </div>
         </div>
-        <div className="mt-5 grid grid-cols-2 gap-2 sm:mt-6 sm:gap-3 sm:grid-cols-4">
+        <div className="relative mt-5 grid grid-cols-2 gap-2 sm:mt-6 sm:gap-3 sm:grid-cols-4">
           <Metric label={translate(locale, "events")} value={eventCount} />
           <Metric label="Bookings" value={bookingCount} />
           <Metric label={translate(locale, "confirmedBookings")} value={confirmedBookings} />
@@ -124,7 +125,7 @@ export default async function PlatformAdminPage() {
             <Link
               key={href}
               href={href}
-              className="group rounded-2xl border border-[var(--line)] bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-[#b9c9bd] hover:shadow-md sm:p-5"
+              className="admin-workspace-link group p-4 sm:p-5"
             >
               <div className="flex items-start justify-between gap-3">
                 <span className="grid size-11 place-items-center rounded-xl bg-[#eef4ee] text-[var(--forest)]">
@@ -151,7 +152,7 @@ export default async function PlatformAdminPage() {
 
 function Metric({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-xl border border-white/15 bg-white/5 p-4">
+    <div className="admin-metric">
       <p className="text-xs text-[#c8d9d1]">{label}</p>
       <b className="mt-1 block text-2xl">{value.toLocaleString()}</b>
     </div>

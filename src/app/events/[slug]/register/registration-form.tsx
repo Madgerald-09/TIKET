@@ -40,7 +40,7 @@ export default function RegistrationForm({ eventSlug, categories, idempotencyKey
     });
   }
 
-  return <div className="mt-6 rounded-xl border border-[var(--line)] bg-white p-5 md:p-6"><form action={submit} className="space-y-4">
+  return <div className="registration-form-panel mt-6"><form action={submit} className="space-y-4">
     <input type="hidden" name="eventSlug" value={eventSlug}/><input type="hidden" name="idempotencyKey" value={idempotencyKey}/>
     <label className="block text-sm font-semibold text-[#4b5750]">{translate(locale,"ticketCategory")}<select name="ticketCategoryId" required value={categoryId} onChange={event=>setCategoryId(event.target.value)} className="mt-1.5 h-11 w-full rounded-lg border border-[#dce2dc] bg-white px-3">{categories.map(category=><option key={category.id} value={category.id}>{category.name} · {category.price===0?translate(locale,"freeEvent"):`${currency} ${category.price.toLocaleString(locale==="am"?"am-ET":"en")}`} · {category.remaining} {am?"ቀሪ":"left"}</option>)}</select></label>
     {selected?.description&&<p className="-mt-2 text-xs text-[var(--muted)]">{selected.description}</p>}
