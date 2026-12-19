@@ -1,7 +1,6 @@
 import "server-only";
 import nodemailer from "nodemailer";
 import { createTicketPdf, type TicketPdfData } from "@/lib/ticket-pdf";
-import { sendWithResend } from "@/lib/resend-email";
 
 export type TicketDeliveryInput = {
   email: string | null;
@@ -36,30 +35,16 @@ export async function sendTicketDeliveryNotice(input: TicketDeliveryInput): Prom
 }
 
 async function send(to: string, subject: string, text: string, html: string | null, attachments: Array<{ filename: string; content: Buffer; contentType: string }>) {
-  const resendApiKey = process.env.RESEND_API_KEY;
-  const from = process.env.EMAIL_FROM || process.env.GMAIL_USER;
-  if (resendApiKey && from) {
-    const sent = await sendWithResend({
-      apiKey: resendApiKey,
-      from,
-      to,
-      subject,
-      text,
-      html: html || text,
-      attachments: attachments.map(attachment => ({ filename: attachment.filename, content: attachment.content, contentType: attachment.contentType })),
-    });
-    if (sent) return true;
-  }
-
   const user = process.env.GMAIL_USER;
   const password = process.env.GMAIL_APP_PASSWORD;
   if (!user || !password) return false;
   try {
-    const transporter = nodemailer.createTransport({ service: "gmail", auth: { user, pass: password.replace(/\s+/g, "") }, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 });
+    const transporter = nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user, pass: password.replace(/\s+/g, "") }, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 });
     await transporter.sendMail({ from: { name: "TIKÉT", address: user }, to, subject, text, ...(html ? { html } : {}), attachments });
     return true;
   } catch (error) {
-    console.error("Ticket delivery email failed", error instanceof Error ? error.name : "Unknown error");
+    const details = error && typeof error === "object" ? error as { name?: unknown; code?: unknown; responseCode?: unknown } : {};
+    console.error("Ticket delivery email failed", { name: details.name, code: details.code, responseCode: details.responseCode });
     return false;
   }
 }
