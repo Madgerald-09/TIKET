@@ -5,7 +5,10 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@pdf-lib/fontkit", "exceljs"],
   images: {
     minimumCacheTTL: 86400,
-    localPatterns: [{ pathname: "/api/events/*/assets/poster" }],
+    localPatterns: [
+      { pathname: "/api/events/*/assets/poster" },
+      { pathname: "/church-logo.png" },
+    ],
   },
   experimental: {
     serverActions: { bodySizeLimit: "16mb" },
