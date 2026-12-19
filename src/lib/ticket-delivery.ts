@@ -1,6 +1,7 @@
 import "server-only";
 import nodemailer from "nodemailer";
 import { createTicketPdf, type TicketPdfData } from "@/lib/ticket-pdf";
+import { sendWithResend } from "@/lib/resend-email";
 
 export type TicketDeliveryInput = {
   email: string | null;
@@ -35,6 +36,21 @@ export async function sendTicketDeliveryNotice(input: TicketDeliveryInput): Prom
 }
 
 async function send(to: string, subject: string, text: string, html: string | null, attachments: Array<{ filename: string; content: Buffer; contentType: string }>) {
+  const resendApiKey = process.env.RESEND_API_KEY;
+  const from = process.env.EMAIL_FROM || process.env.GMAIL_USER;
+  if (resendApiKey && from) {
+    const sent = await sendWithResend({
+      apiKey: resendApiKey,
+      from,
+      to,
+      subject,
+      text,
+      html: html || text,
+      attachments: attachments.map(attachment => ({ filename: attachment.filename, content: attachment.content, contentType: attachment.contentType })),
+    });
+    if (sent) return true;
+  }
+
   const user = process.env.GMAIL_USER;
   const password = process.env.GMAIL_APP_PASSWORD;
   if (!user || !password) return false;
