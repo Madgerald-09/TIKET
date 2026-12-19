@@ -102,7 +102,7 @@ export async function submitEventRegistration(formData: FormData) {
         include: { participants: true },
       });
 
-      await tx.auditLog.create({ data: { organizationId: event.organizationId, action: "REGISTRATION_SUBMITTED", targetType: "Registration", targetId: registration.id, metadata: { reference, quantity: registration.participants.length, status: registration.status } } });
+      await tx.$executeRaw`SELECT tiket_security.log_public_registration(${registration.id})`;
       if (!free) await notifyPlatformAdministrators(tx, event.organizationId, {
         type: "REGISTRATION",
         title: "New event registration",
