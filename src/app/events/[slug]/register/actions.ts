@@ -3,19 +3,21 @@
 import { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
 import { withDatabaseContext, withExplicitRlsTransaction, withRlsTransaction } from "@/lib/prisma";
-import { issueTicket } from "@/lib/tickets";
+import { createTicketToken, issueTicket } from "@/lib/tickets";
 import { canReserveCapacity } from "@/lib/capacity";
 import { randomBytes } from "node:crypto";
 import { notifyPlatformAdministrators } from "@/lib/notifications";
 import { PLATFORM_ORGANIZATION_ID } from "@/lib/platform";
 import { calculateEventCheckout, snapshotPaymentDestination } from "@/lib/event-checkout";
+import { sendTicketDeliveryNotice, type TicketDeliveryInput } from "@/lib/ticket-delivery";
+import type { TicketPdfData } from "@/lib/ticket-pdf";
 
 const schema = z.object({
   eventSlug: z.string().min(1).max(100),
   ticketCategoryId: z.cuid(),
   contactName: z.string().trim().min(2).max(120),
   phone: z.string().trim().min(7).max(32),
-  email: z.email().optional().or(z.literal("")),
+  email: z.email(),
   ticketDelivery: z.enum(["EMAIL", "TELEGRAM", "WHATSAPP", "PHYSICAL", "OTHER"]),
   ticketDeliveryContact: z.string().trim().max(254).optional().or(z.literal("")),
   participantNames: z.array(z.string().trim().min(2).max(120)).min(1).max(10),
@@ -38,9 +40,9 @@ export async function submitEventRegistration(formData: FormData) {
   });
   if (!parsed.success) return { ok: false as const, message: "Check the registration details and try again." };
   const input = parsed.data;
-  if (input.ticketDelivery === "EMAIL" && !input.email) return { ok: false as const, message: "Enter an email address to receive your tickets, or choose another delivery method." };
   if (["TELEGRAM", "WHATSAPP", "OTHER"].includes(input.ticketDelivery) && !input.ticketDeliveryContact) return { ok: false as const, message: "Enter the Telegram handle, WhatsApp number, or other delivery contact." };
   const normalizedPhone = input.phone.replace(/[\s()-]/g, "");
+  let freeTicketDelivery: TicketDeliveryInput | undefined;
   try {
     const result = await withExplicitRlsTransaction({ idempotencyKey: input.idempotencyKey }, async tx => {
       const event = await tx.event.findFirst({
@@ -111,15 +113,19 @@ export async function submitEventRegistration(formData: FormData) {
         data: { reference, eventSlug: event.slug, registrationId: registration.id },
       });
       if (free) {
+        const tickets: Array<TicketPdfData & { token: string }> = [];
         for (const participant of registration.participants) {
-          await issueTicket(tx, { organizationId: event.organizationId, eventId: event.id, registrationId: registration.id, participantId: participant.id, ticketCategoryId: category.id });
+          const ticket = await issueTicket(tx, { organizationId: event.organizationId, eventId: event.id, registrationId: registration.id, participantId: participant.id, ticketCategoryId: category.id });
+          tickets.push({ ticketCode: ticket.ticketCode, status: ticket.status, participantName: participant.fullName, ticketCategoryName: category.name, eventName: event.name, eventDate: event.startsAt, location: event.location, token: createTicketToken(ticket.ticketCode) });
         }
+        freeTicketDelivery = { email: input.email, reference, eventName: event.name, eventDate: event.startsAt, delivery: input.ticketDelivery, tickets };
       }
       return { reference, status: registration.status, free };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 15000 });
 
     if ("soldOut" in result) return { ok: false as const, soldOut: true as const, message: "This ticket category is sold out. You can join the waitlist." };
-    return { ok: true as const, ...result };
+    const delivery = result.free && freeTicketDelivery ? await sendTicketDeliveryNotice(freeTicketDelivery) : undefined;
+    return { ok: true as const, ...result, ...(delivery ? { delivery } : {}) };
   } catch (error) {
     if (error instanceof RegistrationError) return { ok: false as const, message: error.message };
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") return { ok: false as const, message: "Many people are registering at once. Please submit again." };

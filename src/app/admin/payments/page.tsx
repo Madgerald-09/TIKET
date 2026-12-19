@@ -75,7 +75,7 @@ export default async function AdminPaymentQueue({ searchParams }: { searchParams
   };
   const baseNotice = params.result ? resultMessages[params.result] : undefined;
   const notice = params.result === "approved" && params.delivery
-    ? { tone: params.delivery === "unavailable" ? "warning" as const : "success" as const, text: params.delivery === "email-sent" ? "Payment verified and approved. Tickets are issued and the ticket link was emailed." : params.delivery === "manual" ? "Payment verified and approved. Print or open the ticket and send it using the attendee’s selected delivery channel and contact." : params.delivery === "physical" ? "Payment verified and approved. Print the ticket for the attendee to collect at the event." : "Payment verified and approved. Tickets are issued, but email delivery failed. Use the event ticket page to print tickets and contact the attendee using the booking details." }
+    ? { tone: params.delivery === "unavailable" ? "warning" as const : "success" as const, text: params.delivery === "email-sent" ? "Payment approved. PDF tickets were attached to an email sent to the booking contact, with a secure download link." : "Payment approved and tickets issued, but the ticket email could not be sent. Use the event ticket page to download the tickets and contact the attendee." }
     : baseNotice;
   const filters: { id: Filter; label: string; count: number }[] = [
     { id: "pending", label: "Awaiting review", count: pendingCount },

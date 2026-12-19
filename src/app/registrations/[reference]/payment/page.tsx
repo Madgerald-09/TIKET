@@ -50,7 +50,7 @@ export default async function PaymentInstructionsPage({ params }: { params: Prom
         </div>
 
         {approved && <div className="payment-state payment-state-success mt-5"><CheckCircle2 size={21}/><div><b>Payment approved</b><p>Your booking is confirmed. Open booking status to view your tickets.</p><Link href={`/registrations/${reference}`} className="mt-2 inline-block font-semibold underline">View booking and tickets →</Link></div></div>}
-        {pending && <div className="payment-state payment-state-pending mt-5"><Clock3 size={21}/><div><b>Payment awaiting admin confirmation</b><p>Your receipt was submitted successfully. An administrator must verify the transfer before this becomes a confirmed booking or a ticket is issued. After approval, we’ll use your selected ticket delivery method.</p><Link href={`/registrations/${reference}`} className="mt-2 inline-block font-semibold underline">View booking status →</Link></div></div>}
+        {pending && <div className="payment-state payment-state-pending mt-5"><Clock3 size={21}/><div><b>Payment awaiting admin confirmation</b><p>Your receipt was submitted successfully. An administrator must verify the transfer before this becomes a confirmed booking or a ticket is issued. After approval, your ticket PDF will be emailed to {registration.contactEmail || "your email"}.</p><Link href={`/registrations/${reference}`} className="mt-2 inline-block font-semibold underline">View booking status →</Link></div></div>}
         {rejected && <div className="payment-state payment-state-error mt-5"><CircleAlert size={21}/><div><b>Payment was not approved</b><p>{latestPayment?.verificationNote || "Check the administrator’s note on your booking status for next steps."}</p><Link href={`/registrations/${reference}`} className="mt-2 inline-block font-semibold underline">View booking status →</Link></div></div>}
 
         <section className="mt-7">
@@ -60,7 +60,7 @@ export default async function PaymentInstructionsPage({ params }: { params: Prom
               ["Pay the exact total.", "Transfer the amount shown above to the event account below."],
               ["Save your confirmation.", "Capture the amount, date, receiving account, and transaction number."],
               ["Upload your receipt.", "Add the transaction number and attach the screenshot in the form below."],
-              ["Wait for admin approval.", `Your booking is not confirmed until an administrator verifies the transfer. After approval, ${registration.ticketDelivery === "PHYSICAL" ? "collect your printed ticket at the event" : `your ticket link will be sent to ${registration.contactEmail || "your email"}`}.`],
+              ["Wait for admin approval.", `Your booking is not confirmed until an administrator verifies the transfer. After approval, ticket PDFs will be emailed to ${registration.contactEmail || "your email"}${registration.ticketDelivery === "PHYSICAL" ? " and you can collect your printed ticket at the event" : ""}.`],
             ].map(([title, body], index) => <li key={title}><span className="payment-step-number">{index + 1}</span><p><b>{title}</b> {body}</p></li>)}
           </ol>
         </section>
