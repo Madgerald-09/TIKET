@@ -12,10 +12,12 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import LanguageSelector from "./language-selector";
 
 export default function SiteNav({ isAmharic }: { isAmharic: boolean }) {
   const [open, setOpen] = useState(false);
+  const [canPortal, setCanPortal] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -55,14 +57,17 @@ export default function SiteNav({ isAmharic }: { isAmharic: boolean }) {
         aria-label={open ? "Close menu" : "Open menu"}
         aria-controls={open ? "mobile-site-menu" : undefined}
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          setCanPortal(true);
+          setOpen((value) => !value);
+        }}
         className="ml-auto grid size-11 place-items-center rounded-xl border border-[#d8ded8] bg-white text-[var(--deep)] shadow-sm transition hover:bg-[#f5f8f4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--forest)] sm:hidden"
       >
         {open ? <X size={20} /> : <Menu size={20} />}
       </button>
 
-      {open && (
-        <div className="fixed inset-x-0 bottom-0 top-[72px] z-30 overflow-y-auto bg-[#073d36]/35 p-3 backdrop-blur-[2px] sm:hidden">
+      {open && canPortal && createPortal((
+        <div className="fixed inset-x-0 bottom-0 top-[72px] z-50 overflow-y-auto bg-[#073d36]/35 p-3 backdrop-blur-[2px] sm:hidden">
           <button
             type="button"
             aria-label="Close navigation menu"
@@ -143,7 +148,7 @@ export default function SiteNav({ isAmharic }: { isAmharic: boolean }) {
             </div>
           </div>
         </div>
-      )}
+      ), document.body)}
     </>
   );
 }
