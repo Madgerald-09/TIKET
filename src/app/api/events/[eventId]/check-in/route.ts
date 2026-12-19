@@ -3,7 +3,7 @@ import { z } from "zod";
 import { AuthorizationError, requireSystemAdministrator } from "@/lib/authorization";
 import { prisma, withRlsTransaction } from "@/lib/prisma";
 import { consumeRateLimit } from "@/lib/rate-limit";
-import { ticketTokenDigest, verifyTicketToken } from "@/lib/ticket-crypto";
+import { matchesTicketToken } from "@/lib/ticket-crypto";
 import { PLATFORM_ORGANIZATION_ID } from "@/lib/platform";
 
 export const runtime = "nodejs";
@@ -33,10 +33,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ eve
   const separator = token.lastIndexOf(".");
   if (separator <= 0) return Response.json({ status: "INVALID" });
   const ticketCode = token.slice(0, separator);
-  if (!verifyTicketToken(token, ticketCode)) return Response.json({ status: "INVALID" });
 
-  const candidate = await prisma.ticket.findFirst({ where: { ticketCode, qrTokenDigest: ticketTokenDigest(token), eventId }, include: { registration: { select: { status: true } }, event: { select: { name: true } }, participant: { select: { fullName: true } } } });
-  if (!candidate) return Response.json({ status: "INVALID" });
+  const candidate = await prisma.ticket.findFirst({ where: { ticketCode, eventId }, include: { registration: { select: { status: true } }, event: { select: { name: true } }, participant: { select: { fullName: true } } } });
+  if (!candidate || !matchesTicketToken(token, ticketCode, candidate.qrTokenDigest)) return Response.json({ status: "INVALID" });
   if (candidate.status === "CANCELLED" || candidate.status === "REFUNDED") return Response.json({ status: "CANCELLED" });
   if (candidate.registration.status !== "APPROVED") return Response.json({ status: "UNAPPROVED" });
 

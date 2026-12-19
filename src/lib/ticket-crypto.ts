@@ -16,3 +16,17 @@ export function verifyTicketToken(token: string, code: string, secret = process.
   const expected = Buffer.from(createTicketToken(code, secret).slice(code.length + 1));
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
+
+/**
+ * Match a ticket token against its record. A current HMAC lets tickets keep
+ * working after TICKET_QR_SECRET rotates, while the stored digest preserves
+ * tokens printed before that rotation.
+ */
+export function matchesTicketToken(token: string, code: string, storedDigest: string, secret = process.env.TICKET_QR_SECRET) {
+  if (!token.startsWith(`${code}.`)) return false;
+  if (verifyTicketToken(token, code, secret)) return true;
+
+  const actualDigest = Buffer.from(ticketTokenDigest(token), "hex");
+  const expectedDigest = Buffer.from(storedDigest, "hex");
+  return actualDigest.length === expectedDigest.length && timingSafeEqual(actualDigest, expectedDigest);
+}
