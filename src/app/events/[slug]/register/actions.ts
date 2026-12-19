@@ -17,7 +17,7 @@ const schema = z.object({
   ticketCategoryId: z.cuid(),
   contactName: z.string().trim().min(2).max(120),
   phone: z.string().trim().min(7).max(32),
-  email: z.email(),
+  email: z.email().optional().or(z.literal("")),
   ticketDelivery: z.enum(["EMAIL", "TELEGRAM", "WHATSAPP", "PHYSICAL", "OTHER"]),
   ticketDeliveryContact: z.string().trim().max(254).optional().or(z.literal("")),
   participantNames: z.array(z.string().trim().min(2).max(120)).min(1).max(10),
@@ -118,7 +118,7 @@ export async function submitEventRegistration(formData: FormData) {
           const ticket = await issueTicket(tx, { organizationId: event.organizationId, eventId: event.id, registrationId: registration.id, participantId: participant.id, ticketCategoryId: category.id });
           tickets.push({ ticketCode: ticket.ticketCode, status: ticket.status, participantName: participant.fullName, ticketCategoryName: category.name, eventName: event.name, eventDate: event.startsAt, location: event.location, token: createTicketToken(ticket.ticketCode) });
         }
-        freeTicketDelivery = { email: input.email, reference, eventName: event.name, eventDate: event.startsAt, delivery: input.ticketDelivery, tickets };
+        freeTicketDelivery = { email: input.email || null, reference, eventName: event.name, eventDate: event.startsAt, delivery: input.ticketDelivery, tickets };
       }
       return { reference, status: registration.status, free };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 15000 });
