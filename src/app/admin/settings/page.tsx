@@ -9,7 +9,7 @@ import { translate } from "@/lib/i18n";
 export const dynamic = "force-dynamic";
 
 export default async function SystemSettingsPage() {
-  try { await requireSystemAdministrator(); } catch { redirect("/dashboard"); }
+  try { await requireSystemAdministrator(); } catch { redirect("/admin/login"); }
   const locale = await getRequestLocale();
   const settings = await prisma.platformSetting.findMany({ orderBy: { key: "asc" } });
   const values = new Map(settings.map(setting => [setting.key, typeof setting.value === "string" ? setting.value : String(setting.value)]));

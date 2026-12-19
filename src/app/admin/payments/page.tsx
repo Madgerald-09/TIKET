@@ -18,8 +18,8 @@ function destination(value: Prisma.JsonValue | null): Destination {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Destination : {};
 }
 
-export default async function AdminPaymentQueue({ searchParams }: { searchParams: Promise<{ status?: string; q?: string; result?: string }> }) {
-  try { await requireSystemAdministrator(); } catch { redirect("/login"); }
+export default async function AdminPaymentQueue({ searchParams }: { searchParams: Promise<{ status?: string; q?: string; result?: string; delivery?: string }> }) {
+  try { await requireSystemAdministrator(); } catch { redirect("/admin/login"); }
   const params = await searchParams;
   const filter: Filter = params.status === "needs-info" || params.status === "history" ? params.status : "pending";
   const query = params.q?.trim().slice(0, 100) || "";
@@ -73,7 +73,10 @@ export default async function AdminPaymentQueue({ searchParams }: { searchParams
     failed: { tone: "error", text: "The review could not be saved. No approval was recorded; please refresh and try again." },
     "not-found": { tone: "error", text: "That payment is no longer available to review." },
   };
-  const notice = params.result ? resultMessages[params.result] : undefined;
+  const baseNotice = params.result ? resultMessages[params.result] : undefined;
+  const notice = params.result === "approved" && params.delivery
+    ? { tone: params.delivery === "unavailable" ? "warning" as const : "success" as const, text: params.delivery === "email-sent" ? "Payment verified and approved. Tickets are issued and the ticket link was emailed." : params.delivery === "manual" ? "Payment verified and approved. Print or open the ticket and send it using the attendee’s selected delivery channel and contact." : params.delivery === "physical" ? "Payment verified and approved. Print the ticket for the attendee to collect at the event." : "Payment verified and approved. Tickets are issued, but email delivery failed. Use the event ticket page to print tickets and contact the attendee using the booking details." }
+    : baseNotice;
   const filters: { id: Filter; label: string; count: number }[] = [
     { id: "pending", label: "Awaiting review", count: pendingCount },
     { id: "needs-info", label: "Needs information", count: needsInfoCount },
@@ -149,10 +152,11 @@ export default async function AdminPaymentQueue({ searchParams }: { searchParams
                   <Detail label="Payment method" value={payment.paymentMethod.name}/>
                   <div className="sm:col-span-2"><Detail label="Attendees and ticket types" value={payment.registration.participants.map(person => `${person.fullName} · ${person.ticketCategory.name}`).join(", ") || "No participants listed"}/></div>
                   {payment.registration.contactEmail && <Detail label="Contact email" value={payment.registration.contactEmail}/>}
+                  <Detail label="Ticket delivery" value={`${deliveryLabel(payment.registration.ticketDelivery)}${payment.registration.ticketDeliveryContact ? ` · ${payment.registration.ticketDeliveryContact}` : payment.registration.ticketDelivery === "EMAIL" && payment.registration.contactEmail ? ` · ${payment.registration.contactEmail}` : ""}`}/>
                   {payment.verifier && <Detail label="Reviewed by" value={payment.verifier.name}/>}
                 </dl>
                 {needsInfo && payment.verificationNote && <p className="mt-4 rounded-xl border border-[#ead9a6] bg-[#fffbef] p-3 text-sm leading-5 text-[#72591a]"><b>Information requested:</b> {payment.verificationNote}</p>}
-                {clarifications.length > 0 && <div className="mt-4 space-y-2"><h3 className="text-xs font-bold uppercase tracking-[.12em] text-[var(--muted)]">Attendee replies</h3>{clarifications.map(reply => <div key={reply.id} className="rounded-xl border border-[#d9e6ee] bg-[#f4f9fc] p-3"><p className="text-xs font-semibold text-[#365d7d]">{reply.user.name} · {reply.createdAt.toLocaleString("en", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Addis_Ababa" })}</p>{reply.message && <p className="mt-2 whitespace-pre-wrap text-sm leading-5 text-[var(--deep)]">{reply.message}</p>}{reply.url && <div className="mt-3 space-y-2">{reply.contentType?.startsWith("image/") && <a href={reply.url} target="_blank" rel="noreferrer" aria-label={`Open ${reply.originalName || "attendee image"}`} className="block w-fit max-w-full overflow-hidden rounded-lg border border-[#cbd8e0] bg-white"><Image src={reply.url} alt={reply.originalName || "Image attached by attendee"} width={640} height={480} unoptimized loading="lazy" className="h-auto max-h-80 w-auto max-w-full object-contain"/></a>}<a href={reply.url} target="_blank" rel="noreferrer" className="inline-flex rounded-lg border border-[#cbd8e0] bg-white px-3 py-2 text-xs font-semibold text-[#365d7d]">Open {reply.originalName || "attachment"} ↗</a></div>}</div>)}</div>}
+                {clarifications.length > 0 && <div className="mt-4 space-y-2"><h3 className="text-xs font-bold uppercase tracking-[.12em] text-[var(--muted)]">Attendee replies</h3>{clarifications.map(reply => <div key={reply.id} className="rounded-xl border border-[#d9e6ee] bg-[#f4f9fc] p-3"><p className="text-xs font-semibold text-[#365d7d]">{reply.user?.name || "Attendee"} · {reply.createdAt.toLocaleString("en", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Addis_Ababa" })}</p>{reply.message && <p className="mt-2 whitespace-pre-wrap text-sm leading-5 text-[var(--deep)]">{reply.message}</p>}{reply.url && <div className="mt-3 space-y-2">{reply.contentType?.startsWith("image/") && <a href={reply.url} target="_blank" rel="noreferrer" aria-label={`Open ${reply.originalName || "attendee image"}`} className="block w-fit max-w-full overflow-hidden rounded-lg border border-[#cbd8e0] bg-white"><Image src={reply.url} alt={reply.originalName || "Image attached by attendee"} width={640} height={480} unoptimized loading="lazy" className="h-auto max-h-80 w-auto max-w-full object-contain"/></a>}<a href={reply.url} target="_blank" rel="noreferrer" className="inline-flex rounded-lg border border-[#cbd8e0] bg-white px-3 py-2 text-xs font-semibold text-[#365d7d]">Open {reply.originalName || "attachment"} ↗</a></div>}</div>)}</div>}
               </div>
 
               <aside className="rounded-2xl border border-[var(--line)] bg-[#f8faf7] p-4">
@@ -193,4 +197,8 @@ function Metric({ icon, label, value, tone }: { icon: React.ReactNode; label: st
 
 function Detail({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
   return <div><dt className="text-xs text-[var(--muted)]">{label}</dt><dd className={`mt-1 break-words text-sm ${strong ? "font-bold text-[var(--deep)]" : "font-medium text-[#39453d]"}`}>{value}</dd></div>;
+}
+
+function deliveryLabel(value: string) {
+  return ({ EMAIL: "Email", TELEGRAM: "Telegram", WHATSAPP: "WhatsApp", PHYSICAL: "Printed · collect at event", OTHER: "Other messaging app" } as Record<string, string>)[value] || value;
 }

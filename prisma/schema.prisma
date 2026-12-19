@@ -387,6 +387,8 @@ model Registration {
   contactName    String
   contactPhone   String
   contactEmail   String?
+  ticketDelivery String             @default("EMAIL")
+  ticketDeliveryContact String?
   status         RegistrationStatus @default(AWAITING_PAYMENT)
   expectedAmount Decimal            @db.Decimal(12, 2)
   reservationExpiresAt DateTime?
@@ -421,7 +423,10 @@ model SavedActivity {
 
 model SupportRequest {
   id              String               @id @default(cuid())
-  userId          String
+  userId          String?
+  contactName     String?
+  contactEmail    String?
+  contactPhone    String?
   subject         String
   category        String
   description     String
@@ -432,7 +437,7 @@ model SupportRequest {
   respondedAt     DateTime?
   createdAt       DateTime              @default(now())
   updatedAt       DateTime              @updatedAt
-  user            User                  @relation("SupportRequester", fields: [userId], references: [id], onDelete: Cascade)
+  user            User?                 @relation("SupportRequester", fields: [userId], references: [id], onDelete: SetNull)
   responder       User?                 @relation("SupportResponder", fields: [respondedById], references: [id], onDelete: SetNull)
   @@index([userId, createdAt])
   @@index([status, createdAt])
@@ -523,7 +528,7 @@ model PaymentVerificationDecision {
 model PaymentClarification {
   id           String   @id @default(cuid())
   paymentId    String
-  userId       String
+  userId       String?
   message      String?  @db.VarChar(1000)
   objectKey    String?  @unique
   originalName String?
@@ -531,7 +536,7 @@ model PaymentClarification {
   sizeBytes    Int?
   createdAt    DateTime @default(now())
   payment      Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   @@index([paymentId, createdAt])
   @@index([userId, createdAt])
 }

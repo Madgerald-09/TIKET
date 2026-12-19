@@ -7,6 +7,7 @@ export type RlsContext = {
   ticketCode?: string;
   proofObjectKey?: string;
   waitlistReference?: string;
+  supportRequestId?: string;
 };
 
 const contextStorage = new AsyncLocalStorage<RlsContext>();

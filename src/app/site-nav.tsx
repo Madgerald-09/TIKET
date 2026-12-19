@@ -2,13 +2,11 @@
 
 import Link from "next/link";
 import {
-  ArrowUpRight,
   CalendarDays,
   ChevronRight,
   Compass,
   Info,
   Languages,
-  LogIn,
   Mail,
   Menu,
   X,
@@ -45,16 +43,10 @@ export default function SiteNav({ isAmharic }: { isAmharic: boolean }) {
     <>
       <div className="ml-auto hidden items-center gap-3 sm:flex">
         <Link
-          href="/login"
-          className="rounded-lg border border-[#d8ded8] px-4 py-2.5 text-sm font-semibold text-[var(--deep)]"
-        >
-          Sign in
-        </Link>
-        <Link
-          href="/register"
+          href="/events"
           className="rounded-lg bg-[var(--forest)] px-4 py-2.5 text-sm font-semibold text-white"
         >
-          Sign up
+          {isAmharic ? "ዝግጅቶችን ይመልከቱ" : "Browse events"}
         </Link>
       </div>
 
@@ -143,24 +135,7 @@ export default function SiteNav({ isAmharic }: { isAmharic: boolean }) {
               <div className={`${linkClass} justify-between`}><span className="flex items-center gap-3"><span className={iconClass}><Languages size={19} /></span><span><span className="block text-sm font-semibold text-[var(--deep)]">{isAmharic ? "ቋንቋ" : "Language"}</span><span className="mt-0.5 block text-xs text-[var(--muted)]">{isAmharic ? "የመረጡት ቋንቋ" : "Choose your language"}</span></span></span><LanguageSelector locale={isAmharic ? "am" : "en"} compact/></div>
             </nav>
 
-            <div className="mt-3 grid grid-cols-[.8fr_1.2fr] gap-2">
-              <Link
-                href="/login"
-                onClick={closeMenu}
-                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[#d8ded8] bg-white px-3 text-sm font-semibold text-[var(--deep)] transition hover:bg-[#f5f8f4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--forest)]"
-              >
-                <LogIn size={17} />
-                {isAmharic ? "ግባ" : "Sign in"}
-              </Link>
-              <Link
-                href="/register"
-                onClick={closeMenu}
-                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[var(--gold)] px-3 text-sm font-bold text-[var(--deep)] shadow-sm transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--forest)]"
-              >
-                {isAmharic ? "ይመዝገቡ" : "Sign up"}
-                <ArrowUpRight size={17} />
-              </Link>
-            </div>
+            <Link href="/events" onClick={closeMenu} className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-[var(--gold)] px-3 text-sm font-bold text-[var(--deep)] shadow-sm">{isAmharic ? "ዝግጅቶችን ይመልከቱ" : "Browse all events"}</Link>
 
             <div className="mt-4 flex items-center justify-center gap-2 text-[10px] font-medium tracking-wide text-[#87918a]">
               <Compass size={13} />

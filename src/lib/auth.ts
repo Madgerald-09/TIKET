@@ -24,6 +24,24 @@ export const auth = betterAuth({
     minPasswordLength: 12,
     maxPasswordLength: 128,
     requireEmailVerification: true,
+    sendResetPassword: async ({ user, url }) => {
+      const gmailUser = process.env.GMAIL_USER;
+      const gmailAppPassword = process.env.GMAIL_APP_PASSWORD;
+      if (!gmailUser || !gmailAppPassword) {
+        if (process.env.NODE_ENV !== "production") {
+          console.info("[TIKÉT] Local administrator password reset URL:", url);
+          return;
+        }
+        throw new Error("Email delivery is not configured. Set GMAIL_USER and GMAIL_APP_PASSWORD.");
+      }
+      const transporter = nodemailer.createTransport({ service: "gmail", auth: { user: gmailUser, pass: gmailAppPassword.replace(/\\s+/g, "") }, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 });
+      await transporter.sendMail({
+        from: { name: "TIKÉT", address: gmailUser },
+        to: user.email,
+        subject: "Set your TIKÉT administrator password",
+        html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#24312b"><h1>Set your administrator password</h1><p>Use the secure link below to choose a password for your TIKÉT administrator account.</p><p><a href="${url.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}" style="display:inline-block;background:#176b45;color:#fff;padding:12px 18px;border-radius:8px;text-decoration:none">Set password</a></p><p>If you did not expect administrator access, contact the TIKÉT platform owner.</p></div>`,
+      });
+    },
   },
   emailVerification: {
     sendOnSignUp: true,

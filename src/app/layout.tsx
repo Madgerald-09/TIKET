@@ -14,6 +14,6 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return <html lang={locale}><body>
     <a href="#main-content" className="skip-link">Skip to main content</a>
     <div id="main-content">{children}</div>
-    <GlobalNavigation unreadCount={0} locale={locale}/>
+    <GlobalNavigation locale={locale}/>
   </body></html>;
 }

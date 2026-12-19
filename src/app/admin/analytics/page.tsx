@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 export const dynamic = "force-dynamic";
 
 export default async function PlatformAnalyticsPage() {
-  try { await requireSystemAdministrator(); } catch { redirect("/dashboard"); }
+  try { await requireSystemAdministrator(); } catch { redirect("/admin/login"); }
   const [users, events, registrations, tickets, attendance, payments, revenue, pendingEvents] = await Promise.all([
     prisma.user.count(), prisma.event.count({ where: { status: "PUBLISHED" } }), prisma.registration.count(), prisma.ticket.count({ where: { status: { notIn: ["CANCELLED", "REFUNDED"] } } }), prisma.qRCheckIn.count(), prisma.payment.count({ where: { status: "APPROVED" } }), prisma.payment.aggregate({ where: { status: "APPROVED" }, _sum: { amount: true } }), prisma.eventApproval.count({ where: { status: "PENDING" } }),
   ]);

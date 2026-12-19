@@ -2,13 +2,11 @@
 
 import { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
-import { getCurrentSession } from "@/lib/authorization";
-import { redirect } from "next/navigation";
 import { withDatabaseContext, withExplicitRlsTransaction, withRlsTransaction } from "@/lib/prisma";
 import { issueTicket } from "@/lib/tickets";
 import { canReserveCapacity } from "@/lib/capacity";
 import { randomBytes } from "node:crypto";
-import { createNotifications, notifyPlatformAdministrators } from "@/lib/notifications";
+import { notifyPlatformAdministrators } from "@/lib/notifications";
 import { PLATFORM_ORGANIZATION_ID } from "@/lib/platform";
 import { calculateEventCheckout, snapshotPaymentDestination } from "@/lib/event-checkout";
 
@@ -18,6 +16,8 @@ const schema = z.object({
   contactName: z.string().trim().min(2).max(120),
   phone: z.string().trim().min(7).max(32),
   email: z.email().optional().or(z.literal("")),
+  ticketDelivery: z.enum(["EMAIL", "TELEGRAM", "WHATSAPP", "PHYSICAL", "OTHER"]),
+  ticketDeliveryContact: z.string().trim().max(254).optional().or(z.literal("")),
   participantNames: z.array(z.string().trim().min(2).max(120)).min(1).max(10),
   idempotencyKey: z.uuid(),
 });
@@ -31,19 +31,18 @@ export async function submitEventRegistration(formData: FormData) {
     contactName: formData.get("contactName"),
     phone: formData.get("phone"),
     email: formData.get("email") || "",
+    ticketDelivery: formData.get("ticketDelivery") || "EMAIL",
+    ticketDeliveryContact: formData.get("ticketDeliveryContact") || "",
     participantNames: formData.getAll("participantName"),
     idempotencyKey: formData.get("idempotencyKey"),
   });
   if (!parsed.success) return { ok: false as const, message: "Check the registration details and try again." };
   const input = parsed.data;
+  if (input.ticketDelivery === "EMAIL" && !input.email) return { ok: false as const, message: "Enter an email address to receive your tickets, or choose another delivery method." };
+  if (["TELEGRAM", "WHATSAPP", "OTHER"].includes(input.ticketDelivery) && !input.ticketDeliveryContact) return { ok: false as const, message: "Enter the Telegram handle, WhatsApp number, or other delivery contact." };
   const normalizedPhone = input.phone.replace(/[\s()-]/g, "");
-  const session = await getCurrentSession();
-  if (!session || session.user.banned) redirect("/login");
-  if (!session.user.emailVerified) redirect("/login?verify=1");
-  const ownerUserId = session.user.id;
-
   try {
-    const result = await withExplicitRlsTransaction({ actorId: ownerUserId, idempotencyKey: input.idempotencyKey }, async tx => {
+    const result = await withExplicitRlsTransaction({ idempotencyKey: input.idempotencyKey }, async tx => {
       const event = await tx.event.findFirst({
         where: { slug: input.eventSlug, status: "PUBLISHED", organizationId: PLATFORM_ORGANIZATION_ID, archivedAt: null },
       });
@@ -78,26 +77,25 @@ export async function submitEventRegistration(formData: FormData) {
       try { checkout = calculateEventCheckout({ unitPrice: Number(category.price), quantity: input.participantNames.length }); }
       catch (error) { throw new RegistrationError(error instanceof Error ? error.message : "Invalid ticket price or quantity."); }
       const { amount, free } = checkout;
-      if (input.participantNames.length > event.maxTicketsPerUser) throw new RegistrationError(`You can book up to ${event.maxTicketsPerUser} tickets for this event.`);
-      const alreadyBooked = await tx.registrationParticipant.count({ where: { registration: { eventId: event.id, userId: ownerUserId, status: { in: [...liveStatuses] } } } });
-      if (alreadyBooked + input.participantNames.length > event.maxTicketsPerUser) throw new RegistrationError(`You can book up to ${event.maxTicketsPerUser} tickets for this event.`);
+      if (input.participantNames.length > event.maxTicketsPerUser) throw new RegistrationError(`You can book up to ${event.maxTicketsPerUser} tickets in one booking.`);
       const paymentMethod = free ? null : await tx.paymentMethod.findFirst({ where: { eventId: event.id, active: true }, orderBy: { createdAt: "asc" } });
       if (!free && !paymentMethod) throw new RegistrationError("This paid event has no active payment method yet.");
       const destinationSnapshot = paymentMethod ? snapshotPaymentDestination(paymentMethod) : undefined;
       const registration = await tx.registration.create({
         data: {
           organizationId: event.organizationId,
-          userId: ownerUserId,
           eventId: event.id,
           reference,
           contactName: input.contactName,
           contactPhone: normalizedPhone,
           contactEmail: input.email || null,
+          ticketDelivery: input.ticketDelivery,
+          ticketDeliveryContact: input.ticketDeliveryContact || null,
           status: free ? "APPROVED" : "AWAITING_PAYMENT",
           expectedAmount: amount,
           paymentMethodId: paymentMethod?.id ?? null,
           paymentDestinationSnapshot: destinationSnapshot,
-          reservationExpiresAt: free ? null : new Date(Date.now() + 30 * 60 * 1000),
+          reservationExpiresAt: free ? null : new Date(Date.now() + 24 * 60 * 60 * 1000),
           idempotencyKey: input.idempotencyKey,
           participants: { create: input.participantNames.map(fullName => ({ fullName, ticketCategoryId: category.id })) },
         },
@@ -110,16 +108,6 @@ export async function submitEventRegistration(formData: FormData) {
         title: "New event registration",
         body: `${input.contactName} registered ${registration.participants.length} participant${registration.participants.length === 1 ? "" : "s"} for ${event.name}.`,
         href: "/admin/payments",
-        data: { reference, eventSlug: event.slug },
-      });
-      await createNotifications(tx, [ownerUserId], {
-        organizationId: event.organizationId,
-        type: free ? "TICKET" : "REGISTRATION",
-        title: free ? "Your event tickets are ready" : "Registration received",
-        body: free
-          ? `Your registration for ${event.name} is confirmed and your tickets are ready.`
-          : `Your registration for ${event.name} is received. Submit payment proof to complete your booking.`,
-        href: `/registrations/${reference}`,
         data: { reference, eventSlug: event.slug, registrationId: registration.id },
       });
       if (free) {

@@ -91,7 +91,7 @@ export async function submitPaymentProof(formData: FormData) {
         title: "Payment proof needs review",
         body: `A payment receipt was submitted for registration ${registration.reference}.`,
         href: "/admin/payments",
-        data: { reference: registration.reference },
+        data: { reference: registration.reference, registrationId: registration.id },
       });
       const ownerNotificationId = registration.userId && session?.user.id === registration.userId
         ? registration.userId
@@ -117,7 +117,8 @@ export async function submitPaymentProof(formData: FormData) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return { ok: false as const, message: "That transaction reference has already been submitted." };
     if (error instanceof Error && /changed before submission|does not match registration total|registration deadline has passed|reservation expired/.test(error.message)) return { ok: false as const, message: error.message };
     if (error instanceof Error && /10 MB|valid JPG|storage is not configured/.test(error.message)) return { ok: false as const, message: error.message };
-    throw error;
+    console.error("Payment proof submission failed", error instanceof Error ? error.name : "Unknown error");
+    return { ok: false as const, message: "We could not save your receipt. No payment review was created. Check your connection and try again; if it continues, contact support with your booking reference." };
   }
   });
 }
@@ -129,14 +130,12 @@ export async function submitPaymentClarification(formData: FormData) {
   if (!parsed.success) return { ok: false as const, message: "Check the booking details and try again." };
   if (!parsed.data.message && !hasAttachment) return { ok: false as const, message: "Write a reply or attach an image or document." };
 
-  const session = await getCurrentSession();
-  if (!session || session.user.banned || !session.user.emailVerified) return { ok: false as const, message: "Sign in with the account used for this booking to reply." };
-
   const input = parsed.data;
   const phone = input.phone.replace(/[\s()-]/g, "");
-  const context = { actorId: session.user.id, registrationReference: input.reference };
+  const session = await getCurrentSession();
+  const context = { ...(session && !session.user.banned && session.user.emailVerified ? { actorId: session.user.id } : {}), registrationReference: input.reference };
   const registration = await withDatabaseContext(context, () => prisma.registration.findFirst({
-    where: { reference: input.reference, userId: session.user.id, contactPhone: phone },
+    where: { reference: input.reference, contactPhone: phone },
     include: { payments: { orderBy: { submittedAt: "desc" }, take: 1, select: { id: true, status: true } } },
   }));
   const latestPayment = registration?.payments[0];
@@ -156,13 +155,13 @@ export async function submitPaymentClarification(formData: FormData) {
       await tx.$queryRaw`SELECT "id" FROM "Registration" WHERE "id" = ${registration.id} FOR UPDATE`;
       const current = await tx.registration.findUnique({ where: { id: registration.id }, include: { payments: { orderBy: { submittedAt: "desc" }, take: 1, select: { id: true, status: true } } } });
       const payment = current?.payments[0];
-      if (!current || current.userId !== session.user.id || current.contactPhone !== phone || !payment || payment.id !== latestPayment.id || payment.status !== "MORE_INFO_REQUESTED") {
+      if (!current || current.contactPhone !== phone || !payment || payment.id !== latestPayment.id || payment.status !== "MORE_INFO_REQUESTED") {
         throw new Error("This information request has already changed. Refresh the booking and try again.");
       }
 
       await tx.paymentClarification.create({ data: {
         paymentId: payment.id,
-        userId: session.user.id,
+        ...(current.userId ? { userId: current.userId } : {}),
         message: input.message || null,
         ...(stored ? { objectKey: stored.objectKey, originalName: stored.originalName, contentType: stored.contentType, sizeBytes: stored.sizeBytes } : {}),
       } });
@@ -172,9 +171,9 @@ export async function submitPaymentClarification(formData: FormData) {
         title: "Attendee replied to a payment request",
         body: `An attendee replied to the information request for booking ${current.reference}.`,
         href: "/admin/payments?status=needs-info",
-        data: { reference: current.reference, paymentId: payment.id },
+        data: { reference: current.reference, paymentId: payment.id, registrationId: current.id },
       });
-      await createNotifications(tx, [session.user.id], {
+      if (current.userId) await createNotifications(tx, [current.userId], {
         organizationId: current.organizationId,
         type: "PAYMENT_PROOF",
         title: "Reply sent to the administrator",
