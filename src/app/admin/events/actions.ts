@@ -198,6 +198,9 @@ export async function savePlatformEvent(formData: FormData) {
     }
 
     if (paymentMode === "PAID") {
+      // Reuse the existing event method even when it was deactivated. If an
+      // older paid event has no method row, create one from the details in
+      // this form so checkout can reliably find it by eventId.
       const current = priorMethods[0];
       const methodData = {
         name: input.paymentProvider,
