@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CheckCircle2, CircleAlert, Clock3, Info } from "lucide-react";
-import { prisma, withDatabaseContext } from "@/lib/prisma";
+import { isPaidPaymentRegistration, loadPaymentPageRegistration } from "@/lib/payment-page";
 import PaymentProofForm from "./payment-proof-form";
 import PaymentClarificationForm from "./payment-clarification-form";
 import CopyButton from "./copy-button";
@@ -11,15 +11,8 @@ type Destination = { name?: string; provider?: string; accountHolder?: string | 
 
 export default async function PaymentInstructionsPage({ params }: { params: Promise<{ reference: string }> }) {
   const { reference } = await params;
-  const registration = await withDatabaseContext({ registrationReference: reference }, () => prisma.registration.findUnique({
-    where: { reference },
-    include: {
-      event: { select: { name: true, startsAt: true, location: true, currency: true } },
-      payments: { orderBy: { submittedAt: "desc" }, take: 10, select: { id: true, status: true, amount: true, submittedAt: true, reviewedAt: true, transactionReference: true, verificationNote: true, destinationSnapshot: true } },
-      paymentMethod: true,
-    },
-  }));
-  if (!registration || Number(registration.expectedAmount) <= 0) notFound();
+  const registration = await loadPaymentPageRegistration(reference);
+  if (!isPaidPaymentRegistration(registration)) notFound();
   const latestPayment = registration.payments[0];
   const destination = (registration.paymentDestinationSnapshot ?? latestPayment?.destinationSnapshot ?? registration.paymentMethod) as Destination | null;
   const canSubmit = registration.status === "AWAITING_PAYMENT" || latestPayment?.status === "MORE_INFO_REQUESTED";
