@@ -1,4 +1,4 @@
-import { AuthorizationError, requireSystemAdministrator } from "@/lib/authorization";
+import { AuthorizationError, requireOrganizationRole, requireUser } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
 import { readPrivateObject } from "@/lib/storage";
 
@@ -8,8 +8,9 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const key = url.searchParams.get("key") || "";
   if (!key.startsWith("payment-proofs/")) return new Response("Not found", { status: 404 });
+  let actor: Awaited<ReturnType<typeof requireUser>>["user"];
   try {
-    await requireSystemAdministrator();
+    ({ user: actor } = await requireUser());
   } catch (error) {
     if (error instanceof AuthorizationError) return new Response("Not found", { status: 404 });
     throw error;
@@ -17,15 +18,23 @@ export async function GET(request: Request) {
   const [proof, clarification] = await Promise.all([
     prisma.paymentProof.findUnique({
       where: { objectKey: key },
-      select: { contentType: true, originalName: true },
+      select: { contentType: true, originalName: true, payment: { select: { organizationId: true } } },
     }),
     prisma.paymentClarification.findUnique({
       where: { objectKey: key },
-      select: { contentType: true, originalName: true },
+      select: { contentType: true, originalName: true, payment: { select: { organizationId: true } } },
     }),
   ]);
   const file = proof || clarification;
   if (!file) return new Response("Not found", { status: 404 });
+  if (actor.systemRole !== "SUPER_ADMIN") {
+    try {
+      await requireOrganizationRole(file.payment.organizationId, ["CHURCH_ADMIN", "PAYMENT_VERIFIER"]);
+    } catch (error) {
+      if (error instanceof AuthorizationError) return new Response("Not found", { status: 404 });
+      throw error;
+    }
+  }
   let bytes: Uint8Array;
   try {
     bytes = await readPrivateObject(key);

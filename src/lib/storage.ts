@@ -330,8 +330,8 @@ export async function deletePrivateObject(objectKey: string) {
 
 export async function getPrivateDownloadUrl(objectKey: string) {
   assertPaymentProofObjectKey(objectKey);
-  // This URL does not expire. The API rechecks administrator access and the
-  // database record on every request, so old review pages remain usable.
+  // This URL does not expire. The API rechecks platform or owning-organization
+  // payment-review access and the database record on every request.
   const params = new URLSearchParams({ key: objectKey });
   return `/api/private-files?${params.toString()}`;
 }
