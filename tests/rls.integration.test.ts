@@ -335,7 +335,7 @@ test("Prisma adapter handles concurrent signed-context requests without cross-re
         await tx.$executeRaw`SELECT set_config('tiket.context', ${context}, true), set_config('tiket.context_sig', ${signature}, true)`;
         const visible = await tx.registration.findMany({
           where: { id: { in: [ids.registrationA, ids.registrationB] } },
-          include: { event: { select: { name: true } }, participants: { select: { fullName: true } }, payments: { select: { status: true } } },
+          select: { id: true, event: { select: { name: true } }, participants: { select: { fullName: true } }, payments: { select: { status: true } } },
           relationLoadStrategy: "join",
           orderBy: { id: "asc" },
         });

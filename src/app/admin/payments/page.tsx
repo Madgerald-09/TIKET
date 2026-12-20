@@ -64,7 +64,7 @@ export default async function AdminPaymentQueue({ searchParams }: { searchParams
   })));
   const resultMessages: Record<string, { tone: "success" | "warning" | "error"; text: string }> = {
     approved: { tone: "success", text: "Payment approved. Tickets have been issued and the attendee has been notified." },
-    rejected: { tone: "success", text: "Payment rejected and the attendee has been notified." },
+    rejected: { tone: "success", text: "Payment rejection was saved. The customer can view the reason on their booking status page." },
     "more-info": { tone: "success", text: "Information requested. The attendee can now submit updated payment proof." },
     "already-reviewed": { tone: "warning", text: "This payment was already reviewed. Its current status is shown in Needs information or Review history." },
     "amount-mismatch": { tone: "error", text: "This payment amount does not match the booking total. No changes were made." },

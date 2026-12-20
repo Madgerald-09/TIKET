@@ -11,6 +11,7 @@ import { notifyRegistrationContact } from "@/lib/notifications";
 import { PLATFORM_ORGANIZATION_ID } from "@/lib/platform";
 import { sendTicketDeliveryNotice } from "@/lib/ticket-delivery";
 import type { TicketPdfData } from "@/lib/ticket-pdf";
+import { getPaymentReviewBlock, registrationStatusForPaymentDecision, shouldIssueTicketsForPaymentDecision } from "@/lib/payment-review";
 
 const decisionSchema = z.object({
   paymentId: z.cuid(),
@@ -49,19 +50,22 @@ export async function decidePayment(formData: FormData): Promise<never> {
       await tx.$queryRaw`SELECT "id" FROM "Registration" WHERE "id" = ${payment.registrationId} FOR UPDATE`;
       const current = await tx.payment.findUnique({ where: { id: paymentId }, include: { registration: { include: { event: { select: { name: true, startsAt: true, location: true } }, participants: { include: { ticketCategory: { select: { name: true } } } } } }, clarifications: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } } } });
       if (!current) return "already-reviewed";
-      if (current.status === "MORE_INFO_REQUESTED") {
-        const latestReply = current.clarifications[0];
-        if (!latestReply || !current.reviewedAt || latestReply.createdAt <= current.reviewedAt) return "already-reviewed";
-      } else if (current.status !== "PENDING") return "already-reviewed";
-      if (Number(current.amount) !== Number(current.registration.expectedAmount)) return "amount-mismatch";
-      if ((decision === "REJECTED" || decision === "MORE_INFO_REQUESTED") && !note) return "note-required";
+      const blocked = getPaymentReviewBlock({
+        status: current.status,
+        reviewedAt: current.reviewedAt,
+        latestClarificationAt: current.clarifications[0]?.createdAt ?? null,
+        decision,
+        amountMatches: Number(current.amount) === Number(current.registration.expectedAmount),
+        note,
+      });
+      if (blocked) return blocked;
 
-      const nextRegistrationStatus = decision === "APPROVED" ? "APPROVED" : decision === "REJECTED" ? "REJECTED" : "PAYMENT_PENDING";
+      const nextRegistrationStatus = registrationStatusForPaymentDecision(decision);
       await tx.payment.update({ where: { id: paymentId }, data: { status: decision, verifierId: actorId, verificationNote: note || null, reviewedAt: new Date() } });
       await tx.paymentVerificationDecision.create({ data: { paymentId, actorId, decision, note: note || null } });
       await tx.registration.update({ where: { id: current.registrationId }, data: { status: nextRegistrationStatus, reservationExpiresAt: null } });
 
-      if (decision === "APPROVED") {
+      if (shouldIssueTicketsForPaymentDecision(decision)) {
         const tickets: Array<TicketPdfData & { token: string }> = [];
         for (const participant of current.registration.participants) {
           const ticket = await issueTicket(tx, { organizationId: current.organizationId, eventId: current.registration.eventId, registrationId: current.registrationId, participantId: participant.id, ticketCategoryId: participant.ticketCategoryId });
