@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, CalendarDays, MapPin, Sparkles, Ticket } from "lucide-react";
+import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { PLATFORM_ORGANIZATION_ID } from "@/lib/platform";
 import { getRequestLocale } from "@/lib/locale";
@@ -9,10 +10,30 @@ import { getPublicEventAvailability } from "@/lib/event-availability";
 
 export const dynamic = "force-dynamic";
 
-export default async function EventsPage() {
+export default async function EventsPage({ searchParams }: { searchParams: Promise<{ q?: string; category?: string; location?: string; sort?: string }> }) {
+  const params = await searchParams;
   const locale = await getRequestLocale();
   const am = locale === "am";
   const now = new Date();
+  const search = params.q?.trim().slice(0, 100) || "";
+  const category = params.category?.trim().slice(0, 100) || "";
+  const location = params.location?.trim().slice(0, 100) || "";
+  const sort = params.sort === "name" || params.sort === "latest" ? params.sort : "soonest";
+  const filters: Prisma.EventWhereInput[] = [];
+  if (search) filters.push({ OR: [
+    { name: { contains: search, mode: "insensitive" } },
+    { description: { contains: search, mode: "insensitive" } },
+    { city: { contains: search, mode: "insensitive" } },
+    { location: { contains: search, mode: "insensitive" } },
+    { category: { name: { contains: search, mode: "insensitive" } } },
+  ] });
+  if (category) filters.push({ category: { slug: category } });
+  if (location) filters.push({ OR: [
+    { city: { contains: location, mode: "insensitive" } },
+    { venue: { contains: location, mode: "insensitive" } },
+    { location: { contains: location, mode: "insensitive" } },
+  ] });
+  const categories = await prisma.eventCategory.findMany({ where: { isSystem: true }, select: { name: true, slug: true }, orderBy: { name: "asc" } });
   const events = await prisma.event.findMany({
     where: {
       status: "PUBLISHED", organizationId: PLATFORM_ORGANIZATION_ID, archivedAt: null,
@@ -20,12 +41,13 @@ export default async function EventsPage() {
         { startsAt: { gte: now } },
         { AND: [{ startsAt: { lt: now } }, { endsAt: { gt: now } }, { registrationDeadline: { gt: now } }] },
       ],
+      ...(filters.length ? { AND: filters } : {}),
     },
     include: {
       category: { select: { name: true } },
       ticketCategories: { where: { active: true }, orderBy: { price: "asc" }, take: 1 },
     },
-    orderBy: { startsAt: "asc" },
+    orderBy: sort === "name" ? { name: "asc" } : { startsAt: sort === "latest" ? "desc" : "asc" },
     take: 60,
   });
   const availability = await getPublicEventAvailability(events.map(event => event.id));
@@ -53,6 +75,14 @@ export default async function EventsPage() {
         <span className="rounded-full bg-[#edf5ef] px-3 py-1.5 text-xs font-bold text-[var(--forest)]">{events.length} {am ? "ዝግጅቶች" : events.length === 1 ? "event" : "events"}</span>
       </div>
 
+      <form method="get" action="/events" className="mt-5 grid gap-3 rounded-2xl border border-[var(--line)] bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="text-xs font-semibold text-[var(--deep)]">{am ? "ፈልግ" : "Search events"}<input name="q" type="search" maxLength={100} defaultValue={search} placeholder={am ? "የዝግጅት ስም" : "Name, details, or city"} className="mt-1.5 h-11 w-full rounded-xl border border-[var(--line)] px-3 text-sm font-normal" /></label>
+        <label className="text-xs font-semibold text-[var(--deep)]">{am ? "ምድብ" : "Category"}<select name="category" defaultValue={category} className="mt-1.5 h-11 w-full rounded-xl border border-[var(--line)] bg-white px-3 text-sm font-normal"><option value="">{am ? "ሁሉም ምድቦች" : "All categories"}</option>{categories.map(item => <option key={item.slug} value={item.slug}>{item.name}</option>)}</select></label>
+        <label className="text-xs font-semibold text-[var(--deep)]">{am ? "ቦታ" : "Location"}<input name="location" maxLength={100} defaultValue={location} placeholder={am ? "ከተማ ወይም ቦታ" : "City or venue"} className="mt-1.5 h-11 w-full rounded-xl border border-[var(--line)] px-3 text-sm font-normal" /></label>
+        <div className="flex items-end gap-2"><label className="min-w-0 flex-1 text-xs font-semibold text-[var(--deep)]">{am ? "ቅደም ተከተል" : "Sort by"}<select name="sort" defaultValue={sort} className="mt-1.5 h-11 w-full rounded-xl border border-[var(--line)] bg-white px-3 text-sm font-normal"><option value="soonest">{am ? "በቅርቡ" : "Soonest"}</option><option value="latest">{am ? "በኋላ" : "Latest"}</option><option value="name">{am ? "በስም" : "Name"}</option></select></label><button className="h-11 rounded-xl bg-[var(--forest)] px-4 text-sm font-semibold text-white">{am ? "ፈልግ" : "Search"}</button></div>
+        {(search || category || location) && <Link href="/events" className="text-sm font-semibold text-[var(--forest)] underline sm:col-span-2 lg:col-span-4">{am ? "ማጣሪያዎችን አጽዳ" : "Clear filters"}</Link>}
+      </form>
+
       {events.length ? <div className="mt-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
         {events.map((event) => {
           const remaining = availability.get(event.id) ?? 0;
@@ -77,7 +107,7 @@ export default async function EventsPage() {
             </Link>
           </article>;
         })}
-      </div> : <div className="mt-6 rounded-[24px] border border-dashed border-[#cbd8ce] bg-white px-5 py-12 text-center"><span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#edf5ef] text-[var(--forest)]"><CalendarDays size={24}/></span><h2 className="serif mt-4 text-2xl text-[var(--deep)]">{am ? "ዝግጅቶች በቅርቡ ይመጣሉ" : "The next gathering is on its way"}</h2><p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[var(--muted)]">{am ? "አዲስ ዝግጅቶች ሲታተሙ እዚህ ይታያሉ።" : "Newly published events will appear here. Check back soon for your next experience."}</p><Link href="/" className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--forest)] px-4 py-2.5 text-sm font-semibold text-white">{am ? "ወደ መነሻ ገጽ" : "Back to home"}<ArrowRight size={16}/></Link></div>}
+      </div> : <div className="mt-6 rounded-[24px] border border-dashed border-[#cbd8ce] bg-white px-5 py-12 text-center"><span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#edf5ef] text-[var(--forest)]"><CalendarDays size={24}/></span><h2 className="serif mt-4 text-2xl text-[var(--deep)]">{search || location || category ? (am ? "ለማጣሪያዎችዎ የሚመጥን ዝግጅት አልተገኘም" : "No events match those filters") : (am ? "ዝግጅቶች በቅርቡ ይመጣሉ" : "The next gathering is on its way")}</h2><p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[var(--muted)]">{search || location || category ? (am ? "የፍለጋ ቃሉን፣ ቦታውን ወይም ምድቡን ይቀይሩ።" : "Try a different name, location, or category.") : (am ? "አዲስ ዝግጅቶች ሲታተሙ እዚህ ይታያሉ።" : "Newly published events will appear here.")}</p><Link href="/events" className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--forest)] px-4 py-2.5 text-sm font-semibold text-white">{am ? "ማጣሪያዎችን አጽዳ" : "Clear filters"}<ArrowRight size={16}/></Link></div>}
     </section>
   </main>;
 }
