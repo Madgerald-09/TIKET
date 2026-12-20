@@ -21,9 +21,9 @@ function safeFilename(filename: string) {
 
 export async function GET(
   request: Request,
-  { params }: { params: Promise<{ slug: string; asset: string }> },
+  { params }: { params: Promise<{ eventKey: string; asset: string }> },
 ) {
-  const { slug, asset } = await params;
+  const { eventKey: slug, asset } = await params;
   if (asset !== "poster" && asset !== "terms") return new Response("Not found", { status: 404 });
 
   const event = await prisma.event.findFirst({

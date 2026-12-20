@@ -10,8 +10,8 @@ export const runtime = "nodejs";
 
 const requestBody = z.object({ token: z.string().min(30).max(512) });
 
-export async function POST(request: Request, { params }: { params: Promise<{ eventId: string }> }) {
-  const { eventId } = await params;
+export async function POST(request: Request, { params }: { params: Promise<{ eventKey: string }> }) {
+  const { eventKey: eventId } = await params;
   const event = await prisma.event.findUnique({ where: { id: eventId }, select: { id: true, organizationId: true, status: true } });
   if (!event || event.organizationId !== PLATFORM_ORGANIZATION_ID) return Response.json({ status: "INVALID" }, { status: 404 });
   if (event.status === "CANCELLED") return Response.json({ status: "CANCELLED", message: "This event has been cancelled." }, { status: 409 });
