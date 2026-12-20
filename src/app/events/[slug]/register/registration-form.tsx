@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { translate, type Locale } from "@/lib/i18n";
+import { getRegistrationSuccessPath } from "@/lib/registration-navigation";
 import { joinEventWaitlist, submitEventRegistration } from "./actions";
 
 type Category = { id: string; name: string; description: string | null; price: number; capacity: number; remaining: number };
@@ -25,8 +26,8 @@ export default function RegistrationForm({ eventSlug, categories, idempotencyKey
       try {
         const result = await submitEventRegistration(formData);
         if (!result.ok) { setError(result.message); return; }
-        const delivery = result.free && "delivery" in result ? `?delivery=${result.delivery}` : "";
-        router.push(`/registrations/${result.reference}${delivery}`);
+        const delivery = "delivery" in result ? result.delivery : undefined;
+        router.push(getRegistrationSuccessPath(result.reference, result.free, delivery));
       } catch {
         setError("We could not complete the booking just now. Your card or account has not been charged. Please try again, or contact support if this keeps happening.");
       }
