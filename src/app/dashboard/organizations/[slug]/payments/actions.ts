@@ -1,5 +1,6 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@/generated/prisma/client";
@@ -83,7 +84,10 @@ export async function decidePayment(formData: FormData): Promise<never> {
         deliveryDetails = { email: current.registration.contactEmail, reference: current.registration.reference, eventName: current.registration.event.name, eventDate: current.registration.event.startsAt, delivery: current.registration.ticketDelivery, tickets };
       }
 
-      await tx.auditLog.create({ data: { actorId, organizationId: current.organizationId, action: `PAYMENT_${decision}`, targetType: "Payment", targetId: paymentId, metadata: { registrationId: current.registrationId, amount: Number(current.amount), note: note || null } } });
+      // Reviewers may append audit records but the audit read policy is limited
+      // to organization admins and platform admins. Do not use Prisma create()
+      // here because its RETURNING clause would require broader read access.
+      await tx.$executeRaw`INSERT INTO "AuditLog" ("id", "actorId", "organizationId", "action", "targetType", "targetId", "metadata") VALUES (${randomUUID()}, ${actorId}, ${current.organizationId}, ${`PAYMENT_${decision}`}, 'Payment', ${paymentId}, ${JSON.stringify({ registrationId: current.registrationId, amount: Number(current.amount), note: note || null })}::jsonb)`;
       const notificationType = decision === "APPROVED" ? "PAYMENT_APPROVED" : decision === "REJECTED" ? "PAYMENT_REJECTED" : "MORE_INFO";
       await notifyRegistrationContact(tx, current.organizationId, current.registrationId, current.registration.contactEmail, {
         type: notificationType,

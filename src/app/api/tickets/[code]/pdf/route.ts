@@ -5,9 +5,11 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request, { params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
-  const token = new URL(request.url).searchParams.get("token") || "";
-  if (!token.startsWith(`${code}.`)) return new Response("Invalid ticket token", { status: 404 });
-  const ticket = await getTicketForToken(token);
+  const query = new URL(request.url).searchParams;
+  const token = query.get("token") || "";
+  const reference = query.get("reference") || "";
+  if (!token.startsWith(`${code}.`) || !/^TK-\d{4}-[A-F0-9]{24}$/.test(reference)) return new Response("Invalid ticket token", { status: 404 });
+  const ticket = await getTicketForToken(token, reference);
   if (!ticket || ticket.ticketCode !== code || ticket.status === "CANCELLED" || ticket.status === "REFUNDED") return new Response("Ticket not found", { status: 404 });
 
   const bytes = await createTicketPdf({

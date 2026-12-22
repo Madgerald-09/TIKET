@@ -1,5 +1,6 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
@@ -9,6 +10,7 @@ import { deletePrivateObject, storePaymentProof } from "@/lib/storage";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { createNotifications, notifyPlatformAdministrators } from "@/lib/notifications";
 import { snapshotPaymentDestination } from "@/lib/event-checkout";
+import { normalizePhoneForMatch } from "@/lib/phone-normalization";
 
 const inputSchema = z.object({
   reference: z.string().regex(/^TK-\d{4}-[A-F0-9]{24}$/),
@@ -34,15 +36,15 @@ export async function submitPaymentProof(formData: FormData) {
   const input = parsed.data;
   const session = await getCurrentSession();
   return withDatabaseContext({ registrationReference: input.reference }, async () => {
-  const normalizedPhone = input.phone.replace(/[\s()-]/g, "");
+  const normalizedPhone = normalizePhoneForMatch(input.phone);
   let stored: Awaited<ReturnType<typeof storePaymentProof>> | undefined;
 
   try {
-    const registration = await prisma.registration.findUnique({
+    const registration = await withRlsTransaction(tx => tx.registration.findUnique({
       where: { reference: input.reference },
       include: { event: { select: { registrationDeadline: true, currency: true } } },
-    });
-    if (!registration || registration.contactPhone !== normalizedPhone) return { ok: false as const, message: "The reference and phone number do not match." };
+    }));
+    if (!registration || normalizePhoneForMatch(registration.contactPhone) !== normalizedPhone) return { ok: false as const, message: "The reference and phone number do not match." };
     if (Number(registration.expectedAmount) <= 0) return { ok: false as const, message: "Free ticket bookings do not accept payments." };
     if (!["AWAITING_PAYMENT", "PAYMENT_PENDING"].includes(registration.status)) return { ok: false as const, message: "This registration can no longer accept payment proof." };
     if (registration.event.registrationDeadline <= new Date()) return { ok: false as const, message: "The event registration deadline has passed." };
@@ -56,7 +58,8 @@ export async function submitPaymentProof(formData: FormData) {
     const rateLimited = await withRlsTransaction(async tx => !await consumeRateLimit(tx, `payment-proof:${registration.id}`, 5, 3600));
     if (rateLimited) return { ok: false as const, message: "Too many receipt submissions. Try again later." };
 
-    stored = await storePaymentProof(proof);
+    const proofRecord = await storePaymentProof(proof);
+    stored = proofRecord;
     await withRlsTransaction(async tx => {
       await tx.$queryRaw`SELECT "id" FROM "Registration" WHERE "id" = ${registration.id} FOR UPDATE`;
       const current = await tx.registration.findUnique({ where: { id: registration.id }, select: { status: true, expectedAmount: true, reservationExpiresAt: true } });
@@ -80,12 +83,17 @@ export async function submitPaymentProof(formData: FormData) {
           paidAt: input.paidAt ? new Date(`${input.paidAt}T12:00:00.000Z`) : null,
           notes: input.notes || null,
           status: "PENDING",
-          proofs: { create: stored },
         },
         select: { id: true },
       });
+      // The guest may insert a proof under RLS but cannot SELECT that private
+      // row. Prisma create() adds RETURNING, which trips the read policy, so
+      // use a parameterized INSERT with no returned proof data.
+      await tx.$executeRaw`INSERT INTO "PaymentProof" ("id", "paymentId", "objectKey", "originalName", "contentType", "sizeBytes", "sha256") VALUES (${randomUUID()}, ${payment.id}, ${proofRecord.objectKey}, ${proofRecord.originalName}, ${proofRecord.contentType}, ${proofRecord.sizeBytes}, ${proofRecord.sha256})`;
       await tx.registration.update({ where: { id: registration.id }, data: { status: "PAYMENT_PENDING", reservationExpiresAt: null } });
-      await tx.auditLog.create({ data: { organizationId: registration.organizationId, action: "PAYMENT_PROOF_SUBMITTED", targetType: "Payment", targetId: payment.id, metadata: { registrationId: registration.id, amount: input.amount, status: "PENDING" } } });
+      // Guest submissions can insert audit rows but cannot read them. Avoid
+      // Prisma create()'s RETURNING clause so the audit read policy stays private.
+      await tx.$executeRaw`INSERT INTO "AuditLog" ("id", "organizationId", "action", "targetType", "targetId", "metadata") VALUES (${randomUUID()}, ${registration.organizationId}, 'PAYMENT_PROOF_SUBMITTED', 'Payment', ${payment.id}, ${JSON.stringify({ registrationId: registration.id, amount: input.amount, status: "PENDING" })}::jsonb)`;
       await notifyPlatformAdministrators(tx, registration.organizationId, {
         type: "PAYMENT_PROOF",
         title: "Payment proof needs review",
